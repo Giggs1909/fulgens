@@ -1,8 +1,9 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
-# InstallerSha256 from the released fulgens-0.3.0-alpha.7-windows-x64.zip.sha256
-# asset, uppercased for the winget manifest.
+# InstallerSha256 is a placeholder (64 hex zeros). Once v0.1.0 is released,
+# refresh it from the built fulgens-0.1.0-windows-x64.zip.sha256 asset,
+# uppercased for the winget manifest, before submitting to winget-pkgs.
 PackageIdentifier: Giggs1909.Fulgens
-PackageVersion: 0.3.0-alpha.7
+PackageVersion: 0.1.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -10,8 +11,8 @@ NestedInstallerFiles:
     PortableCommandAlias: fulgens
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/Giggs1909/fulgens/releases/download/v0.3.0-alpha.7/fulgens-0.3.0-alpha.7-windows-x64.zip
-    InstallerSha256: 5E5A46CBC4B5C25704BED10135EBB1575734D8D8BE9054004F6002CA3D0F8393
+    InstallerUrl: https://github.com/Giggs1909/fulgens/releases/download/v0.1.0/fulgens-0.1.0-windows-x64.zip
+    InstallerSha256: "0000000000000000000000000000000000000000000000000000000000000000"
     InstallerLocale: en-US
     Scope: user
     Commands:

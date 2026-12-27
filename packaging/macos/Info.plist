@@ -19,10 +19,10 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.3.0-alpha.7</string>
+	<string>0.1.0</string>
 	<!-- CFBundleVersion must be dot-separated integers; keep in sync with Cargo.toml. -->
 	<key>CFBundleVersion</key>
-	<string>0.3.0</string>
+	<string>0.1.0</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>

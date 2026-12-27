@@ -3,6 +3,8 @@
 
   var START_URL = "fulgens://localhost/start.html";
   var THEMES = ["dark", "light", "amoled"];
+  var DENSITIES = ["compact", "comfortable", "spacious"];
+  var TAB_STYLES = ["rounded", "square", "pill"];
   var PANELS = ["shields", "downloads", "library", "settings"];
   var SHIELD_LEVELS = ["off", "relaxed", "standard", "strict"];
   var DOWNLOAD_STATES = ["queued", "running", "paused", "completed", "failed", "canceled"];
@@ -110,6 +112,13 @@
   var historyEmpty = byId("history-empty");
 
   var themeButtons = Array.prototype.slice.call(document.querySelectorAll("#settings-theme [data-theme]"));
+  var densityButtons = Array.prototype.slice.call(document.querySelectorAll("#settings-density [data-density]"));
+  var tabStyleButtons = Array.prototype.slice.call(document.querySelectorAll("#settings-tab-style [data-tab-style]"));
+  var uiScaleInput = byId("ui-scale-input");
+  var accentInput = byId("accent-input");
+  var accentReset = byId("accent-reset");
+  var monochromeIconsToggle = byId("monochrome-icons-toggle");
+  var reduceMotionToggle = byId("reduce-motion-toggle");
   var settingsNeedsTab = Array.prototype.slice.call(document.querySelectorAll("#panel-settings [data-needs-tab]"));
   var settingsVersion = byId("settings-version");
   var httpsOnlyToggle = byId("https-only-toggle");
@@ -155,6 +164,13 @@
     activeUrl: "",
     activeTitle: "",
     appliedTheme: null,
+    appliedThemeKey: null,
+    accent: null,
+    density: "comfortable",
+    uiScale: 100,
+    tabStyle: "rounded",
+    monochromeIcons: false,
+    reduceMotion: false,
     omniboxDirty: false,
     focusOmniboxOnUpdate: false,
     focusActiveOnUpdate: false,
@@ -445,17 +461,33 @@
     }
   }
 
-  function applyTheme(theme) {
-    if (THEMES.indexOf(theme) === -1 || state.appliedTheme === theme) return;
+  function applyTheme(theme, accent) {
+    if (THEMES.indexOf(theme) === -1) return;
+    var accentKey = typeof accent === "string" ? accent : "";
+    var key = theme + "|" + accentKey;
+    if (state.appliedThemeKey === key) return;
+    state.appliedThemeKey = key;
     state.appliedTheme = theme;
     document.documentElement.dataset.theme = theme;
-    if (themeLink) themeLink.href = "theme.css?theme=" + encodeURIComponent(theme);
+    if (themeLink) {
+      themeLink.href = "theme.css?theme=" + encodeURIComponent(theme) +
+        (accentKey ? "&accent=" + encodeURIComponent(accentKey) : "");
+    }
     try {
       // Built-in pages (the start page) listen for this to reload theme.css live.
       window.localStorage.setItem("fulgens-theme", theme);
     } catch (error) {
       // Storage may be unavailable; built-in pages then pick the theme up on reload.
     }
+  }
+
+  function applyAppearance() {
+    var root = document.documentElement;
+    root.dataset.density = state.density;
+    root.dataset.tabStyle = state.tabStyle;
+    root.dataset.monochromeIcons = state.monochromeIcons === true ? "true" : "false";
+    root.dataset.reduceMotion = state.reduceMotion === true ? "true" : "false";
+    root.style.zoom = String(state.uiScale / 100);
   }
 
   // -------------------------------------------------------------------------
@@ -1350,6 +1382,25 @@
       button.setAttribute("aria-pressed", active ? "true" : "false");
       button.classList.toggle("is-active", active);
     });
+    densityButtons.forEach(function (button) {
+      var active = button.getAttribute("data-density") === state.density;
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+      button.classList.toggle("is-active", active);
+    });
+    tabStyleButtons.forEach(function (button) {
+      var active = button.getAttribute("data-tab-style") === state.tabStyle;
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+      button.classList.toggle("is-active", active);
+    });
+    if (document.activeElement !== uiScaleInput) {
+      uiScaleInput.value = String(state.uiScale);
+    }
+    if (document.activeElement !== accentInput) {
+      accentInput.value = state.accent || "#f26b2e";
+    }
+    accentReset.disabled = !state.accent;
+    monochromeIconsToggle.checked = state.monochromeIcons === true;
+    reduceMotionToggle.checked = state.reduceMotion === true;
     settingsNeedsTab.forEach(function (button) {
       button.disabled = !hasTab;
     });
@@ -1587,6 +1638,36 @@
     setSplitView(splitViewToggle.checked === true);
   });
 
+  uiScaleInput.addEventListener("change", function () {
+    var value = Math.round(parseInt(uiScaleInput.value, 10));
+    if (!isFinite(value) || isNaN(value)) value = state.uiScale;
+    value = Math.max(90, Math.min(150, value));
+    state.uiScale = value;
+    uiScaleInput.value = String(value);
+    applyAppearance();
+    send({ cmd: "set_ui_scale", scale: value });
+  });
+
+  accentInput.addEventListener("change", function () {
+    var value = String(accentInput.value || "").trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(value)) return;
+    state.accent = value.toUpperCase();
+    accentReset.disabled = false;
+    send({ cmd: "set_accent", accent: state.accent });
+  });
+
+  monochromeIconsToggle.addEventListener("change", function () {
+    state.monochromeIcons = monochromeIconsToggle.checked === true;
+    applyAppearance();
+    send({ cmd: "set_monochrome_icons", enabled: state.monochromeIcons });
+  });
+
+  reduceMotionToggle.addEventListener("change", function () {
+    state.reduceMotion = reduceMotionToggle.checked === true;
+    applyAppearance();
+    send({ cmd: "set_reduce_motion", enabled: state.reduceMotion });
+  });
+
   if (modsList) {
     modsList.addEventListener("change", function (event) {
       var target = event.target;
@@ -1607,6 +1688,22 @@
     var themeButtonEl = target.closest("button[data-theme]");
     if (themeButtonEl) {
       send({ cmd: "set_theme", theme: themeButtonEl.getAttribute("data-theme") });
+      return;
+    }
+    var densityButtonEl = target.closest("button[data-density]");
+    if (densityButtonEl) {
+      send({ cmd: "set_density", density: densityButtonEl.getAttribute("data-density") });
+      return;
+    }
+    var tabStyleButtonEl = target.closest("button[data-tab-style]");
+    if (tabStyleButtonEl) {
+      send({ cmd: "set_tab_style", style: tabStyleButtonEl.getAttribute("data-tab-style") });
+      return;
+    }
+    var accentResetEl = target.closest("#accent-reset");
+    if (accentResetEl) {
+      if (accentResetEl.disabled) return;
+      send({ cmd: "set_accent", accent: "" });
       return;
     }
     var zoomButton = target.closest("[data-zoom]");
@@ -2064,6 +2161,15 @@
       : 0;
     state.verticalTabs = snapshot.vertical_tabs === true;
     state.splitView = snapshot.split_view === true;
+    state.accent = typeof snapshot.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(snapshot.accent)
+      ? snapshot.accent
+      : null;
+    state.density = DENSITIES.indexOf(snapshot.density) === -1 ? "comfortable" : snapshot.density;
+    var scale = Math.round(Number(snapshot.ui_scale));
+    state.uiScale = isFinite(scale) ? Math.max(90, Math.min(150, scale)) : 100;
+    state.tabStyle = TAB_STYLES.indexOf(snapshot.tab_style) === -1 ? "rounded" : snapshot.tab_style;
+    state.monochromeIcons = snapshot.monochrome_icons === true;
+    state.reduceMotion = snapshot.reduce_motion === true;
     state.downloads = normalizeDownloads(snapshot.downloads);
     state.bookmarks = normalizeLinks(snapshot.bookmarks);
     state.history = normalizeLinks(snapshot.history);
@@ -2071,7 +2177,8 @@
     state.mods = normalizeMods(snapshot.mods);
     mergeStrings(snapshot.strings);
     applyStrings();
-    applyTheme(snapshot.theme);
+    applyTheme(snapshot.theme, state.accent);
+    applyAppearance();
     applyLayoutClasses();
 
     var tabs = snapshot.tabs.filter(function (tab) {

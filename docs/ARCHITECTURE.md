@@ -57,7 +57,7 @@ awal: single-instance mutex `Local\FulgensSingleInstance`, UA token `Fulgens/<ve
 `fulgens.ico`, dan path config `%APPDATA%\Fulgens\config.json` (Win) /
 `~/Library/Application Support/Fulgens/` (macOS) / `~/.config/fulgens/` (Linux).
 
-Config schema v1 adalah kontrak baru: versioned (`schema_version: 1`), divalidasi ketat saat load,
+Config schema v2 adalah kontrak baru: versioned (`schema_version: 2`, migrasi v1 di memori), divalidasi ketat saat load,
 default lengkap ditulis saat first-run, dan tidak punya jalur impor data aplikasi/browser lain.
 
 ## 3. Crate & dependency plan
@@ -65,7 +65,7 @@ default lengkap ditulis saat first-run, dan tidak punya jalur impor data aplikas
 | Crate | Isi | Dependency utama |
 | --- | --- | --- |
 | `fulgens` (bin) | Window, chrome webview, tab webviews, IPC, hooks, pages | `tao 0.38`, `wry 0.58+`, `serde`, `serde_json`, `url`, `base64`, `fulgens-core`, `fulgens-shields`, `fulgens-download`; Win: `webview2-com`, `windows` |
-| `fulgens-core` | Config schema v1 (fresh, versioned) + validasi, tab/session model, history/bookmark store (SQLite via `rusqlite` bundled), i18n (`fluent` 0.16 + `fluent-bundle`), theme tokens, C ABI (`ffi.rs`) untuk mobile | `serde`, `serde_json`, `url`, `rusqlite`, `fluent`, `unic-langid` |
+| `fulgens-core` | Config schema v2 (fresh, versioned) + validasi, tab/session model, history/bookmark store (SQLite via `rusqlite` bundled), i18n (`fluent` 0.16 + `fluent-bundle`), theme tokens, C ABI (`ffi.rs`) untuk mobile | `serde`, `serde_json`, `url`, `rusqlite`, `fluent`, `unic-langid` |
 | `fulgens-shields` | `adblock = 0.14`, list manager, updater HTTP, policy per-site, stats, converter WKContentRuleList/WebKitGTK, FFI/JNI | `adblock 0.14`, `reqwest` (rustls), `serde`, `serde_json`, `url` |
 | `fulgens-download` | Probe, segment planner, Range worker pool, journal atomik, queue, speed limiter, checksum | `tokio`, `reqwest` (rustls, stream), `sha2`, `serde`, `serde_json`, `sanitize-filename` |
 | `fulgens-platform` (opsional) | Path config, updater (Ed25519), keychain, zone id, power/memory info | `directories`, `ed25519-dalek`, `keyring` |
@@ -215,7 +215,7 @@ struct DownloadTask {
 
 ## 11. Pengujian
 
-- Unit: validasi config schema v1 (fresh + versioned), sanitasi nama file, segment planner, range merge,
+- Unit: validasi config schema v2 (fresh + versioned + migrasi v1→v2), sanitasi nama file, segment planner, range merge,
   journal parsing, policy Shields per-site.
 - Golden test Shields: potongan URL + daftar filter kecil, assert block/allow/cosmetic.
 - Integrasi download: server lokal (Range, ETag, throttle, 429, server tanpa range), test resume setelah kill.

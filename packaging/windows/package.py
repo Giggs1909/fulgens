@@ -70,7 +70,7 @@ def sha256_file(path: Path) -> str:
 def main() -> int:
     root = Path(__file__).resolve().parent.parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", required=True, help="Release version, e.g. 0.3.0-alpha.7")
+    parser.add_argument("--version", required=True, help="Release version, e.g. 0.1.0")
     parser.add_argument("--binary", type=Path, default=root / "target" / "release" / "fulgens.exe")
     parser.add_argument("--dll", default=None, help="Path to WebView2Loader.dll")
     parser.add_argument("--out-dir", type=Path, default=root / "dist")

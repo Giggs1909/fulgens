@@ -94,7 +94,7 @@ build terpisah, bukan mengganti Track A.
 **Keamanan & privasi**
 - HTTPS-only, GPC/DNT, block third-party cookies (opsional per situs), clear-on-exit pilihan.
 - Tanpa telemetry default. Crash report opt-in.
-- Config schema v1 yang baru, versioned, dan tervalidasi sejak awal; instalasi bersih selalu mulai dari
+- Config schema v2 yang baru, versioned, dan tervalidasi sejak awal (migrasi v1 di memori); instalasi bersih selalu mulai dari
   config kosong tanpa membaca data aplikasi atau browser lain.
 
 **Distribusi resmi**

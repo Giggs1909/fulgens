@@ -2,14 +2,16 @@
 
 > Asumsi tim: 1 developer full-time + kontributor lepas, AI-assisted. ETA untuk tim 3&ndash;4 orang
 > sekitar 40&ndash;50% lebih cepat. Semua tanggal target relatif terhadap mulai Fase 1. Proyek dimulai
-> dari nol (greenfield): Fase 1 adalah bootstrap workspace Rust pertama.
+> dari nol (greenfield): Fase 1 adalah bootstrap workspace Rust pertama. Versi saat
+> ini dipatok ke `0.1.0` sampai user mengonfirmasi perubahan versi; label rilis di
+> fase berikutnya di bawah adalah target rencana, bukan versi yang sudah terbit.
 
 ## Ringkasan fase
 
 | Fase | Durasi | Tema | Rilis |
 | --- | --- | --- | --- |
 | **0** | 2&ndash;3 hari | Seed dokumen, riset referensi, brand asset, repo baru | &mdash; |
-| **1** | Minggu 1&ndash;3 | Greenfield bootstrap: Cargo workspace dari nol, shell + tab + omnibox, design tokens, i18n, config baru | `0.3.0-alpha` |
+| **1** | Minggu 1&ndash;3 | Greenfield bootstrap: Cargo workspace dari nol, shell + tab + omnibox, design tokens, i18n, config baru | `0.1.0` |
 | **2** | Minggu 3&ndash;6 | Shields di semua OS + filter updater | `0.4.0-alpha` |
 | **3** | Minggu 6&ndash;9 | TurboDL engine + Downloads UI | `0.5.0-beta` |
 | **4** | Minggu 9&ndash;12 | Sleeping tabs, vertical tabs, workspaces, command palette, perf | `0.6.0-beta` |
@@ -26,7 +28,7 @@
 - [x] Seed repo baru `Giggs1909/fulgens` dengan dokumen + brand (belum ada kode aplikasi).
 - Exit criteria: repo public baru ada, dokumen lengkap, icon valid, lisensi MPL-2.0, zero kode lama terbawa.
 
-## Fase 1 &mdash; Greenfield bootstrap & Fondasi (Minggu 1&ndash;3) → `0.3.0-alpha`
+## Fase 1 &mdash; Greenfield bootstrap & Fondasi (Minggu 1&ndash;3) → `0.1.0`
 
 Deliverable:
 - Cargo workspace dari nol: root package `fulgens` + member `fulgens-core`, `fulgens-shields`
@@ -35,7 +37,7 @@ Deliverable:
 - Shell desktop: window `tao` 0.38 + chrome WebView (HTML/CSS/JS bundled, CSP `default-src 'self'`) +
   child WebView per tab (`wry` 0.58+) + IPC JSON + omnibox dasar (URL/search, enter, paste-and-go) +
   navigasi back/forward/reload.
-- Config schema v1 baru: `schema_version: 1`, versioned, divalidasi ketat, default lengkap ditulis saat
+- Config schema v2 baru: `schema_version: 2` (migrasi v1 di memori), versioned, divalidasi ketat, default lengkap ditulis saat
   first-run ke `%APPDATA%\Fulgens\config.json` (Win) dkk.; tidak ada impor data aplikasi/browser lain.
 - Chrome UI mulai memakai design token (warna, spacing, tipografi) + light/dark/AMOLED.
 - i18n Fluent: `en` + `id` untuk chrome, settings, start, history, bookmarks, downloads.

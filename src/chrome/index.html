@@ -274,6 +274,53 @@
           <button type="button" class="seg-btn" data-theme="light" aria-pressed="false" data-i18n="settings_theme_light">Light</button>
           <button type="button" class="seg-btn" data-theme="amoled" aria-pressed="false" data-i18n="settings_theme_amoled">AMOLED</button>
         </div>
+        <div class="setting-block">
+          <span class="setting-label" id="settings-density-label" data-i18n="settings_density">Density</span>
+          <div class="segmented" id="settings-density" role="group" aria-labelledby="settings-density-label">
+            <button type="button" class="seg-btn" data-density="compact" aria-pressed="false" data-i18n="settings_density_compact">Compact</button>
+            <button type="button" class="seg-btn" data-density="comfortable" aria-pressed="false" data-i18n="settings_density_comfortable">Comfortable</button>
+            <button type="button" class="seg-btn" data-density="spacious" aria-pressed="false" data-i18n="settings_density_spacious">Spacious</button>
+          </div>
+        </div>
+        <label class="setting-row" for="ui-scale-input">
+          <span class="setting-copy">
+            <span class="setting-label" id="settings-ui-scale-label" data-i18n="settings_ui_scale">Interface scale (%)</span>
+            <span class="setting-desc" id="settings-ui-scale-desc" data-i18n="settings_ui_scale_desc">Scales the browser chrome from 90% to 150%. Web pages keep their own zoom.</span>
+          </span>
+          <input class="text-input speed-limit-input" id="ui-scale-input" type="number" min="90" max="150" step="5" inputmode="numeric" value="100" aria-labelledby="settings-ui-scale-label" aria-describedby="settings-ui-scale-desc">
+        </label>
+        <div class="setting-block">
+          <span class="setting-label" id="settings-tab-style-label" data-i18n="settings_tab_style">Tab style</span>
+          <div class="segmented" id="settings-tab-style" role="group" aria-labelledby="settings-tab-style-label">
+            <button type="button" class="seg-btn" data-tab-style="rounded" aria-pressed="false" data-i18n="settings_tab_style_rounded">Rounded</button>
+            <button type="button" class="seg-btn" data-tab-style="square" aria-pressed="false" data-i18n="settings_tab_style_square">Square</button>
+            <button type="button" class="seg-btn" data-tab-style="pill" aria-pressed="false" data-i18n="settings_tab_style_pill">Pill</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="setting-copy">
+            <span class="setting-label" id="settings-accent-label" data-i18n="settings_accent">Accent color</span>
+            <span class="setting-desc" id="settings-accent-desc" data-i18n="settings_accent_desc">Override the theme accent with a custom #RRGGBB color.</span>
+          </span>
+          <span class="accent-controls">
+            <input class="accent-input" id="accent-input" type="color" value="#f26b2e" aria-labelledby="settings-accent-label">
+            <button type="button" class="btn" id="accent-reset" data-i18n="settings_accent_reset">Theme default</button>
+          </span>
+        </div>
+        <label class="setting-row" for="monochrome-icons-toggle">
+          <span class="setting-copy">
+            <span class="setting-label" id="settings-monochrome-icons-label" data-i18n="settings_monochrome_icons">Monochrome icons</span>
+            <span class="setting-desc" id="settings-monochrome-icons-desc" data-i18n="settings_monochrome_icons_desc">Use one color for toolbar and tab icons.</span>
+          </span>
+          <input class="switch-input" id="monochrome-icons-toggle" type="checkbox" role="switch" aria-labelledby="settings-monochrome-icons-label" aria-describedby="settings-monochrome-icons-desc">
+        </label>
+        <label class="setting-row" for="reduce-motion-toggle">
+          <span class="setting-copy">
+            <span class="setting-label" id="settings-reduce-motion-label" data-i18n="settings_reduce_motion">Reduce motion</span>
+            <span class="setting-desc" id="settings-reduce-motion-desc" data-i18n="settings_reduce_motion_desc">Minimize animations and transition effects.</span>
+          </span>
+          <input class="switch-input" id="reduce-motion-toggle" type="checkbox" role="switch" aria-labelledby="settings-reduce-motion-label" aria-describedby="settings-reduce-motion-desc">
+        </label>
         <label class="setting-row" for="vertical-tabs-toggle">
           <span class="setting-copy">
             <span class="setting-label" id="settings-vertical-tabs-label" data-i18n="settings_vertical_tabs">Vertical tabs</span>

@@ -1848,3 +1848,147 @@ body.vertical-tabs .download-add .btn {
     transition: none !important;
   }
 }
+
+/* Appearance: accent, density, tab shapes, monochrome icons, reduced motion. */
+
+.setting-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.accent-controls {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.accent-input {
+  width: 44px;
+  height: 38px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+
+.accent-input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.accent-input::-webkit-color-swatch {
+  border: none;
+  border-radius: 5px;
+}
+
+/* Density: spacing in panels and settings only; the fixed chrome bar keeps its height. */
+html[data-density="compact"] body {
+  font-size: 12px;
+}
+
+html[data-density="compact"] .card {
+  margin-bottom: 8px;
+  padding: 12px;
+}
+
+html[data-density="compact"] .setting-row {
+  min-height: 36px;
+  margin-bottom: 8px;
+}
+
+html[data-density="compact"] .setting-block {
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+html[data-density="compact"] .seg-btn {
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+html[data-density="compact"] .settings-section h3 {
+  margin-bottom: 8px;
+}
+
+html[data-density="compact"] .setting-desc {
+  font-size: 11px;
+}
+
+html[data-density="spacious"] body {
+  font-size: 14px;
+}
+
+html[data-density="spacious"] .card {
+  margin-bottom: 16px;
+  padding: 20px;
+}
+
+html[data-density="spacious"] .setting-row {
+  min-height: 52px;
+  margin-bottom: 16px;
+}
+
+html[data-density="spacious"] .setting-block {
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+html[data-density="spacious"] .seg-btn {
+  min-height: 36px;
+  padding: 0 16px;
+}
+
+html[data-density="spacious"] .settings-section h3 {
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+
+html[data-density="spacious"] .setting-desc {
+  font-size: 13px;
+}
+
+/* Tab shapes. */
+html[data-tab-style="square"] .tab {
+  border-radius: 2px 2px 0 0;
+}
+
+html[data-tab-style="square"] body.vertical-tabs .tab {
+  border-radius: 2px;
+}
+
+html[data-tab-style="pill"] .tab {
+  border-radius: 999px;
+}
+
+html[data-tab-style="pill"] .tab.is-active {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+html[data-tab-style="pill"] .tab.is-active::after {
+  display: none;
+}
+
+/* Monochrome icons: one color for toolbar art and favicons. */
+html[data-monochrome-icons="true"] .icon-button {
+  color: var(--text-1);
+}
+
+html[data-monochrome-icons="true"] .tab-favicon {
+  filter: grayscale(1);
+  opacity: .85;
+}
+
+html[data-monochrome-icons="true"] .shields-badge {
+  filter: grayscale(1);
+}
+
+/* Reduce motion mirrors prefers-reduced-motion. */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation: none !important;
+  transition: none !important;
+}

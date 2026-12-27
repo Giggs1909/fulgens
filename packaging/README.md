@@ -3,8 +3,9 @@
 Everything needed to build, package and release Fulgens desktop builds. Versions in
 the build scripts are read from `Cargo.toml`; static manifests in this folder
 (winget, Inno Setup, MSIX, Info.plist, Flatpak) carry the release version
-(`0.3.0-alpha.7`; MSIX `Identity` stays numeric `0.3.0.0` and `CFBundleVersion` stays
-`0.3.0`) and must be bumped together with `Cargo.toml`.
+(`0.1.0`; MSIX `Identity` stays numeric `0.1.0.0` and `CFBundleVersion` stays
+`0.1.0`) and must be kept in sync with `Cargo.toml`. The version is pinned to the
+`0.1` line for now; do not bump it until confirmed.
 
 ## Layout
 
@@ -79,7 +80,7 @@ Only runs in GitHub Actions (not executable on this host):
 
 ## Placeholders and manual steps
 
-- **winget**: the three manifests in `packaging/windows/winget/` are pinned to `0.3.0-alpha.7` with `InstallerSha256` from the released `fulgens-0.3.0-alpha.7-windows-x64.zip.sha256` asset (`5e5a46cbc4b5c25704bed10135ebb1575734d8d8be9054004f6002ca3d0f8393`, stored uppercase in the manifest); not yet submitted to winget-pkgs. Before each submission, bump the three manifests and refresh the hash from the new `.sha256` asset.
+- **winget**: the three manifests in `packaging/windows/winget/` are pinned to `0.1.0`; their URLs point at the planned `v0.1.0` release, which has not been published yet. `InstallerSha256` is a placeholder (64 hex zeros). After building/releasing `v0.1.0`, replace it with the hash from `fulgens-0.1.0-windows-x64.zip.sha256` (stored uppercase in the manifest) before submitting to winget-pkgs. Do not bump the manifests until a new version is confirmed.
 - **MSIX**: replace `Publisher="CN=Giggs1909"` with the Partner Center publisher CN and generate `Assets\*.png` scale logos from `assets/fulgens-512.png`.
 - **Inno Setup**: compile with ISCC 6 locally/elsewhere after staging `dist\`; not compiled in CI.
 - **Flatpak**: generate `packaging/linux/flatpak/cargo-sources.json` from `Cargo.lock` (e.g. `flatpak-cargo-generator.py`) before `flatpak-builder`; template not yet built anywhere.
@@ -88,7 +89,7 @@ Only runs in GitHub Actions (not executable on this host):
 
 ## Current status
 
-- Windows: portable zip + `install.ps1` path verified locally; CI publishes the zip. The release workflow also stages and uploads the raw OS executables + `.sha256` sidecars automatically: `v0.3.0-alpha.7` ended with 18 assets (9 main files + 8 `.sha256` + `SHA256SUMS`; Windows and macOS raw files came from CI, while the raw Linux ELF was uploaded via API after CI because `build-tar.sh`'s staging directory collided with `dist/fulgens-<version>-linux-x64` and deleted it). `build-tar.sh` now stages in hidden `.stage-<name>` on `main` after tag `v0.3.0-alpha.7`, so the next tag release ships all raw files directly from CI.
+- Windows: portable zip + `install.ps1` path verified locally against the source build; no GitHub Release has been published yet. When tag `v0.1.0` is pushed, the release workflow builds and uploads the ZIP, raw OS executables (Windows exe + `WebView2Loader.dll`, Linux ELF, macOS Mach-O universal) and `.sha256` sidecars automatically (18 assets including SBOM and `SHA256SUMS`), with sizes and hashes generated at release time. `build-tar.sh` stages in hidden `.stage-<name>` so the raw Linux ELF does not collide with the tarball staging directory.
 - macOS / Linux: bundle scripts and CI jobs written from the tao/wry documented requirements (Linux build deps: `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`), not executed on the Windows dev host.
 - Mobile (Android/iOS): native shells are not in this repository yet, so no mobile packages or CI jobs exist.
 - Deb `Depends` is kept minimal (`libwebkit2gtk-4.1-0, libgtk-3-0`); check distro-specific package names (e.g. `t64` transitions) before publishing to a repository.

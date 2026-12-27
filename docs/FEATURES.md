@@ -20,13 +20,13 @@ diambil &mdash; **ide, bukan kode proprietary/copyleft**.
 | Mobile | Android: Kotlin + Material 3, JNI ke Rust; iOS: SwiftUI + WKWebView + xcframework | Shields + TurboDL + tab sync lokal (backup) |
 | Distribusi | Windows MSIX/Store + EXE Authenticode + winget; macOS Developer ID notarized + MAS opsional; Linux Flatpak/Snap/deb/rpm/AppImage/AUR; Android AAB (Play) + APK; iOS TestFlight/App Store | Semua lewat jalur resmi, tanpa bypass |
 | Update | Signed auto-update Ed25519 + channel stable/beta; Sparkle 2 di macOS | Store/package manager di kanal masing-masing |
-| Privasi | Tanpa telemetry default; crash report opt-in; clear-on-exit; cookie policy per site; private tabs | Config schema v1 segar, tanpa data lama |
+| Privasi | Tanpa telemetry default; crash report opt-in; clear-on-exit; cookie policy per site; private tabs | Config schema v2 segar, tanpa data lama |
 
 ## 2. Matriks fitur Fulgens
 
 | # | Fitur | Prioritas | Effort | Fase | Sumber ide |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Greenfield bootstrap: Cargo workspace (`fulgens`, `fulgens-core`, `fulgens-shields`, `fulgens-download`, `fulgens-platform`), CI skeleton, config schema v1 | P0 | M | 1 | Arsitektur sendiri |
+| 1 | Greenfield bootstrap: Cargo workspace (`fulgens`, `fulgens-core`, `fulgens-shields`, `fulgens-download`, `fulgens-platform`), CI skeleton, config schema v2 | P0 | M | 1 | Arsitektur sendiri |
 | 2 | Shell desktop: `tao` 0.38 + chrome webview + child webview per tab + omnibox dasar + IPC JSON | P0 | L | 1 | wry/tao docs |
 | 3 | `adblock` 0.14.0 di `fulgens-shields` + golden test suite | P0 | S | 2 | Brave |
 | 4 | Network Shields Windows (`WebResourceRequested`), macOS (`WKContentRuleList`), Linux (WebKitGTK filter store) | P0 | L | 2 | WebView2/WebKit docs |

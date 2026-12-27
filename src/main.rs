@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use fulgens_core::config::Config;
+use fulgens_core::config::{Appearance, Config, Density, TabStyle};
 use fulgens_core::i18n::{I18n, Locale};
 use fulgens_core::paths;
 use fulgens_core::theme::{ThemeName, ThemeTokens};
@@ -28,6 +28,8 @@ use serde::{Deserialize, Serialize};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+#[cfg(target_os = "windows")]
+use tao::platform::windows::WindowBuilderExtWindows;
 use tao::window::{Icon, Window, WindowBuilder};
 use url::Url;
 use wry::dpi::{LogicalPosition, LogicalSize as WryLogicalSize};
@@ -77,6 +79,7 @@ const START_TEMPLATE: &str = include_str!("chrome/start.html");
 const START_CSS: &str = include_str!("chrome/start.css");
 const START_JS: &str = include_str!("chrome/start.js");
 const APP_ICON_PNG: &[u8] = include_bytes!("../assets/fulgens-256.png");
+const SMALL_ICON_PNG: &[u8] = include_bytes!("../assets/fulgens-32.png");
 const LOGO_PNG: &[u8] = include_bytes!("../assets/fulgens-128.png");
 const YOUTUBE_ADBLOCK_SCRIPT: &str = include_str!("youtube_adblock.js");
 const ZAPPER_SCRIPT: &str = include_str!("zapper.js");
@@ -87,7 +90,7 @@ const SHIELDS_TIMER_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// Every Fluent key shipped in `locales/*/main.txt`. The chrome snapshot
 /// exposes the same keys with `-` replaced by `_`.
-const I18N_KEYS: [&str; 135] = [
+const I18N_KEYS: [&str; 152] = [
     "app-name",
     "tab-new",
     "tab-close",
@@ -223,6 +226,23 @@ const I18N_KEYS: [&str; 135] = [
     "mods-title",
     "mods-hint",
     "mods-empty",
+    "settings-density",
+    "settings-density-compact",
+    "settings-density-comfortable",
+    "settings-density-spacious",
+    "settings-ui-scale",
+    "settings-ui-scale-desc",
+    "settings-tab-style",
+    "settings-tab-style-rounded",
+    "settings-tab-style-square",
+    "settings-tab-style-pill",
+    "settings-accent",
+    "settings-accent-desc",
+    "settings-accent-reset",
+    "settings-monochrome-icons",
+    "settings-monochrome-icons-desc",
+    "settings-reduce-motion",
+    "settings-reduce-motion-desc",
 ];
 
 fn main() {
@@ -235,10 +255,10 @@ fn main() {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config_path = paths::config_path();
     let config = load_config(&config_path);
-    let theme = config.appearance.theme;
+    let appearance = config.appearance.clone();
     let locale = Locale::parse(&config.locale.language);
     let strings = Strings::new(locale);
-    let server = Arc::new(Mutex::new(ServeState { theme, locale }));
+    let server = Arc::new(Mutex::new(ServeState { appearance, locale }));
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -248,8 +268,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .with_inner_size(LogicalSize::new(INITIAL_WIDTH, INITIAL_HEIGHT))
         .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_HEIGHT))
         .with_visible(false);
-    if let Some(icon) = load_icon() {
+    if let Some(icon) = load_icon(SMALL_ICON_PNG).or_else(|| load_icon(APP_ICON_PNG)) {
         builder = builder.with_window_icon(Some(icon));
+    }
+    #[cfg(target_os = "windows")]
+    if let Some(icon) = load_icon(APP_ICON_PNG) {
+        builder = builder.with_taskbar_icon(Some(icon));
     }
     let window = builder.build(&event_loop)?;
 
@@ -286,8 +310,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     })
 }
 
-fn load_icon() -> Option<Icon> {
-    let image = match image::load_from_memory(APP_ICON_PNG) {
+fn load_icon(png: &[u8]) -> Option<Icon> {
+    let image = match image::load_from_memory(png) {
         Ok(image) => image.to_rgba8(),
         Err(err) => {
             eprintln!("fulgens: failed to decode the window icon: {err}");
@@ -467,9 +491,9 @@ fn resolve_input(raw: &str) -> Option<String> {
 // Built-in pages (fulgens:// custom protocol)
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct ServeState {
-    theme: ThemeName,
+    appearance: Appearance,
     locale: Locale,
 }
 
@@ -496,7 +520,7 @@ impl Strings {
     }
 }
 
-fn theme_css(theme: ThemeName) -> String {
+fn theme_css(appearance: &Appearance) -> String {
     let ThemeTokens {
         bg_base,
         surface_1,
@@ -510,13 +534,22 @@ fn theme_css(theme: ThemeName) -> String {
         success,
         warning,
         danger,
-    } = theme.tokens();
-    let color_scheme = match theme {
+    } = appearance.theme.tokens();
+    let color_scheme = match appearance.theme {
         ThemeName::Light => "light",
         ThemeName::Dark | ThemeName::Amoled => "dark",
     };
+    // A custom accent derives its hover/pressed steps from the same color.
+    let accent_vars = match appearance.accent.as_deref() {
+        Some(custom) => format!(
+            "--accent: {custom}; --accent-hover: color-mix(in srgb, {custom} 82%, white); --accent-pressed: color-mix(in srgb, {custom} 82%, black);"
+        ),
+        None => format!(
+            "--accent: {accent}; --accent-hover: {accent_hover}; --accent-pressed: {accent_pressed};"
+        ),
+    };
     format!(
-        ":root {{ color-scheme: {color_scheme}; --bg-base: {bg_base}; --surface-1: {surface_1}; --surface-2: {surface_2}; --border-subtle: {border_subtle}; --text-1: {text_1}; --text-2: {text_2}; --accent: {accent}; --accent-hover: {accent_hover}; --accent-pressed: {accent_pressed}; --success: {success}; --warning: {warning}; --danger: {danger}; }}\n"
+        ":root {{ color-scheme: {color_scheme}; --bg-base: {bg_base}; --surface-1: {surface_1}; --surface-2: {surface_2}; --border-subtle: {border_subtle}; --text-1: {text_1}; --text-2: {text_2}; {accent_vars} --success: {success}; --warning: {warning}; --danger: {danger}; }}\n"
     )
 }
 
@@ -580,7 +613,7 @@ fn serve(state: &ServeState, path: &str) -> Response<Cow<'static, [u8]>> {
         "/start.html" => html_response(localize_html(START_TEMPLATE, state.locale)),
         "/theme.css" => static_response(
             "text/css; charset=utf-8",
-            Cow::Owned(theme_css(state.theme).into_bytes()),
+            Cow::Owned(theme_css(&state.appearance).into_bytes()),
         ),
         "/app.css" => static_response("text/css; charset=utf-8", Cow::Borrowed(APP_CSS.as_bytes())),
         "/start.css" => static_response(
@@ -608,9 +641,10 @@ fn serve_request(
     server: &Arc<Mutex<ServeState>>,
     request: &Request<Vec<u8>>,
 ) -> Response<Cow<'static, [u8]>> {
-    let state = *server
+    let state = server
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
     serve(&state, request.uri().path())
 }
 
@@ -1122,6 +1156,24 @@ enum ChromeCommand {
     SetTheme {
         theme: String,
     },
+    SetAccent {
+        accent: String,
+    },
+    SetDensity {
+        density: String,
+    },
+    SetUiScale {
+        scale: u16,
+    },
+    SetTabStyle {
+        style: String,
+    },
+    SetMonochromeIcons {
+        enabled: bool,
+    },
+    SetReduceMotion {
+        enabled: bool,
+    },
     SetHttpsOnly {
         enabled: bool,
     },
@@ -1190,6 +1242,12 @@ struct Snapshot<'a> {
     tabs: Vec<TabSnapshot>,
     active_id: Option<u64>,
     theme: ThemeName,
+    accent: Option<&'a str>,
+    density: Density,
+    ui_scale: u16,
+    tab_style: TabStyle,
+    monochrome_icons: bool,
+    reduce_motion: bool,
     https_only: bool,
     vertical_tabs: bool,
     split_view: bool,
@@ -1249,20 +1307,33 @@ fn rect_at(x: f64, y: f64, width: f64, height: f64) -> Rect {
     }
 }
 
+/// Resolves the TurboDL destination directory. Relative configured paths are
+/// anchored at the Fulgens data dir; no directory means `<data>/downloads`.
+fn resolve_downloads_dir(data_dir: &Path, configured: Option<&Path>) -> PathBuf {
+    match configured {
+        Some(dir) if dir.is_absolute() => dir.to_path_buf(),
+        Some(dir) if !dir.as_os_str().is_empty() => data_dir.join(dir),
+        _ => data_dir.join("downloads"),
+    }
+}
+
 /// Chrome WebView and page content rects for a window of `width` x `height`.
 /// Vertical tabs put the chrome in a full-height left sidebar; otherwise it is a
-/// top bar above the content.
-fn layout_rects(width: f64, height: f64, vertical_tabs: bool) -> (Rect, Rect) {
+/// top bar above the content. `ui_scale` (percent) grows the chrome to match the
+/// CSS zoom applied by the chrome page.
+fn layout_rects(width: f64, height: f64, vertical_tabs: bool, ui_scale: u16) -> (Rect, Rect) {
+    let scale = f64::from(ui_scale) / 100.0;
     if vertical_tabs {
-        let sidebar = VERTICAL_CHROME_WIDTH.min(width * 0.5).max(0.0);
+        let sidebar = (VERTICAL_CHROME_WIDTH * scale).min(width * 0.5).max(0.0);
         (
             rect_at(0.0, 0.0, sidebar, height),
             rect_at(sidebar, 0.0, (width - sidebar).max(0.0), height),
         )
     } else {
+        let chrome_height = CHROME_HEIGHT * scale;
         (
-            rect_at(0.0, 0.0, width, CHROME_HEIGHT),
-            rect_at(0.0, CHROME_HEIGHT, width, (height - CHROME_HEIGHT).max(0.0)),
+            rect_at(0.0, 0.0, width, chrome_height),
+            rect_at(0.0, chrome_height, width, (height - chrome_height).max(0.0)),
         )
     }
 }
@@ -1298,11 +1369,12 @@ fn build_chrome(
     proxy: EventLoopProxy<UserEvent>,
     server: Arc<Mutex<ServeState>>,
     vertical_tabs: bool,
+    ui_scale: u16,
 ) -> Result<WebView, wry::Error> {
     let (width, height) = window_logical_size(window).unwrap_or((INITIAL_WIDTH, INITIAL_HEIGHT));
     WebViewBuilder::new()
         .with_url(to_wry_url(CHROME_URL))
-        .with_bounds(layout_rects(width, height, vertical_tabs).0)
+        .with_bounds(layout_rects(width, height, vertical_tabs, ui_scale).0)
         .with_visible(true)
         .with_custom_protocol("fulgens".into(), move |_webview_id, request| {
             serve_request(&server, &request)
@@ -1424,13 +1496,20 @@ impl App {
     ) -> Result<Self, wry::Error> {
         let theme = config.appearance.theme;
         let vertical_tabs = config.tabs.vertical_tabs;
-        let chrome = build_chrome(&window, proxy.clone(), Arc::clone(&server), vertical_tabs)?;
+        let ui_scale = config.appearance.ui_scale;
+        let chrome = build_chrome(
+            &window,
+            proxy.clone(),
+            Arc::clone(&server),
+            vertical_tabs,
+            ui_scale,
+        )?;
         let data_dir = paths::data_dir();
         let session_path = data_dir.join("session.json");
         let library_path = data_dir.join("library.json");
         let library = load_library_file(&library_path);
-        let downloads_dir = data_dir.join("downloads");
-        let downloads = DownloadEngine::new(data_dir.join("turbo-dl"));
+        let downloads_dir = resolve_downloads_dir(&data_dir, config.downloads.directory.as_deref());
+        let downloads = DownloadEngine::new(paths::downloads_journal_dir());
         if config.downloads.speed_limit_kbps > 0 {
             downloads.set_speed_limit(u64::from(config.downloads.speed_limit_kbps) * 1024);
         }
@@ -1543,7 +1622,12 @@ impl App {
         let Some((width, height)) = window_logical_size(&self.window) else {
             return;
         };
-        let (chrome_rect, _) = layout_rects(width, height, self.config.tabs.vertical_tabs);
+        let (chrome_rect, _) = layout_rects(
+            width,
+            height,
+            self.config.tabs.vertical_tabs,
+            self.config.appearance.ui_scale,
+        );
         let chrome_bounds = if self.panel == Panel::None {
             chrome_rect
         } else {
@@ -1561,7 +1645,12 @@ impl App {
         let Some(active_id) = self.active else {
             return;
         };
-        let (_, content) = layout_rects(width, height, self.config.tabs.vertical_tabs);
+        let (_, content) = layout_rects(
+            width,
+            height,
+            self.config.tabs.vertical_tabs,
+            self.config.appearance.ui_scale,
+        );
         let ids: Vec<u64> = self.tabs.iter().map(|tab| tab.id).collect();
         let pair = split_pair(&ids, self.active, self.config.tabs.split_view);
         let split_rects = pair.map(|_| split_content_rects(content));
@@ -1609,7 +1698,15 @@ impl App {
         let id = self.next_id;
         let url = apply_https_only(url, self.config.privacy.https_only);
         let bounds = window_logical_size(&self.window)
-            .map(|(width, height)| layout_rects(width, height, self.config.tabs.vertical_tabs).1)
+            .map(|(width, height)| {
+                layout_rects(
+                    width,
+                    height,
+                    self.config.tabs.vertical_tabs,
+                    self.config.appearance.ui_scale,
+                )
+                .1
+            })
             .unwrap_or_default();
         let init_script = {
             let shields = self.shields_lock();
@@ -1801,18 +1898,82 @@ impl App {
         self.push_snapshot();
     }
 
-    fn apply_theme(&mut self, next: ThemeName) {
-        self.theme = next;
-        self.config.appearance.theme = next;
+    /// Applies validated appearance settings to the theme stylesheet, persisted
+    /// config, chrome layout, and snapshot. Invalid input is rejected untouched.
+    fn set_appearance(&mut self, appearance: Appearance) {
+        let mut config = self.config.clone();
+        config.appearance = appearance;
+        if let Err(err) = config.validate() {
+            eprintln!("fulgens: ignored invalid appearance setting: {err}");
+            return;
+        }
+        self.theme = config.appearance.theme;
+        self.config = config;
         {
             let mut state = self
                 .server
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            state.theme = next;
+            state.appearance = self.config.appearance.clone();
         }
         self.save_config();
+        self.relayout();
         self.push_snapshot();
+    }
+
+    fn apply_theme(&mut self, next: ThemeName) {
+        let mut appearance = self.config.appearance.clone();
+        appearance.theme = next;
+        self.set_appearance(appearance);
+    }
+
+    fn set_accent(&mut self, accent: &str) {
+        let trimmed = accent.trim();
+        let mut appearance = self.config.appearance.clone();
+        appearance.accent = (!trimmed.is_empty()).then(|| trimmed.to_ascii_uppercase());
+        self.set_appearance(appearance);
+    }
+
+    fn set_density(&mut self, density: &str) {
+        let density = match density {
+            "compact" => Density::Compact,
+            "comfortable" => Density::Comfortable,
+            "spacious" => Density::Spacious,
+            _ => return,
+        };
+        let mut appearance = self.config.appearance.clone();
+        appearance.density = density;
+        self.set_appearance(appearance);
+    }
+
+    fn set_ui_scale(&mut self, scale: u16) {
+        let mut appearance = self.config.appearance.clone();
+        appearance.ui_scale = scale;
+        self.set_appearance(appearance);
+    }
+
+    fn set_tab_style(&mut self, style: &str) {
+        let style = match style {
+            "rounded" => TabStyle::Rounded,
+            "square" => TabStyle::Square,
+            "pill" => TabStyle::Pill,
+            _ => return,
+        };
+        let mut appearance = self.config.appearance.clone();
+        appearance.tab_style = style;
+        self.set_appearance(appearance);
+    }
+
+    fn set_monochrome_icons(&mut self, enabled: bool) {
+        let mut appearance = self.config.appearance.clone();
+        appearance.monochrome_icons = enabled;
+        self.set_appearance(appearance);
+    }
+
+    fn set_reduce_motion(&mut self, enabled: bool) {
+        let mut appearance = self.config.appearance.clone();
+        appearance.reduce_motion = enabled;
+        self.set_appearance(appearance);
     }
 
     fn cycle_theme(&mut self) {
@@ -2243,6 +2404,12 @@ impl App {
             tabs,
             active_id: self.active,
             theme: self.theme,
+            accent: self.config.appearance.accent.as_deref(),
+            density: self.config.appearance.density,
+            ui_scale: self.config.appearance.ui_scale,
+            tab_style: self.config.appearance.tab_style,
+            monochrome_icons: self.config.appearance.monochrome_icons,
+            reduce_motion: self.config.appearance.reduce_motion,
             https_only: self.config.privacy.https_only,
             vertical_tabs: self.config.tabs.vertical_tabs,
             split_view: self.config.tabs.split_view,
@@ -2428,6 +2595,12 @@ impl App {
             ChromeCommand::OpenDownloadsDir => self.open_downloads_dir(),
             ChromeCommand::DownloadAction { id, action } => self.download_action(&id, &action),
             ChromeCommand::SetTheme { theme } => self.set_theme(&theme),
+            ChromeCommand::SetAccent { accent } => self.set_accent(&accent),
+            ChromeCommand::SetDensity { density } => self.set_density(&density),
+            ChromeCommand::SetUiScale { scale } => self.set_ui_scale(scale),
+            ChromeCommand::SetTabStyle { style } => self.set_tab_style(&style),
+            ChromeCommand::SetMonochromeIcons { enabled } => self.set_monochrome_icons(enabled),
+            ChromeCommand::SetReduceMotion { enabled } => self.set_reduce_motion(enabled),
             ChromeCommand::SetHttpsOnly { enabled } => self.set_https_only(enabled),
             ChromeCommand::SetVerticalTabs { enabled } => self.set_vertical_tabs(enabled),
             ChromeCommand::SetSplitView { enabled } => self.set_split_view(enabled),
@@ -2659,7 +2832,7 @@ mod tests {
     #[test]
     fn serve_returns_pages_assets_and_security_headers() {
         let state = ServeState {
-            theme: ThemeName::Dark,
+            appearance: Appearance::default(),
             locale: Locale::Id,
         };
         let index = serve(&state, "/index.html");
@@ -2717,7 +2890,12 @@ mod tests {
 
     #[test]
     fn theme_css_follows_theme_tokens_and_color_scheme() {
-        let dark = theme_css(ThemeName::Dark);
+        let themed = |theme, accent| Appearance {
+            theme,
+            accent,
+            ..Appearance::default()
+        };
+        let dark = theme_css(&themed(ThemeName::Dark, None));
         assert!(dark.contains("color-scheme: dark"));
         assert!(dark.contains("--bg-base: #0B0D10"));
         assert!(dark.contains("--surface-1: #14181F"));
@@ -2726,15 +2904,39 @@ mod tests {
         assert!(dark.contains("--accent-pressed: #C63D1A"));
         assert!(dark.contains("--danger: #E5484D"));
 
-        let light = theme_css(ThemeName::Light);
+        let light = theme_css(&themed(ThemeName::Light, None));
         assert!(light.contains("color-scheme: light"));
         assert!(light.contains("--bg-base: #FAF7F2"));
         assert!(light.contains("--accent: #D9541C"));
 
-        let amoled = theme_css(ThemeName::Amoled);
+        let amoled = theme_css(&themed(ThemeName::Amoled, None));
         assert!(amoled.contains("color-scheme: dark"));
         assert!(amoled.contains("--bg-base: #000000"));
         assert!(amoled.contains("--surface-1: #0A0B0D"));
+
+        let custom = theme_css(&themed(ThemeName::Dark, Some("#112233".to_owned())));
+        assert!(custom.contains("--accent: #112233"));
+        assert!(custom.contains("--accent-hover: color-mix(in srgb, #112233 82%, white)"));
+        assert!(!custom.contains("--accent: #F26B2E"));
+    }
+
+    #[test]
+    fn downloads_dir_honours_configured_path() {
+        let data = Path::new("data");
+        assert_eq!(resolve_downloads_dir(data, None), data.join("downloads"));
+        assert_eq!(
+            resolve_downloads_dir(data, Some(Path::new(""))),
+            data.join("downloads")
+        );
+        assert_eq!(
+            resolve_downloads_dir(data, Some(Path::new("files/dl"))),
+            data.join("files/dl")
+        );
+        let absolute = std::env::temp_dir().join("fulgens-dl");
+        assert_eq!(
+            resolve_downloads_dir(data, Some(absolute.as_path())),
+            absolute
+        );
     }
 
     #[test]
@@ -3225,6 +3427,12 @@ mod tests {
             tabs: Vec::new(),
             active_id: None,
             theme: ThemeName::Dark,
+            accent: None,
+            density: Density::Comfortable,
+            ui_scale: 100,
+            tab_style: TabStyle::Rounded,
+            monochrome_icons: false,
+            reduce_motion: false,
             https_only: false,
             vertical_tabs: false,
             split_view: false,
@@ -3260,6 +3468,12 @@ mod tests {
             tabs: Vec::new(),
             active_id: None,
             theme: ThemeName::Dark,
+            accent: Some("#112233"),
+            density: Density::Compact,
+            ui_scale: 125,
+            tab_style: TabStyle::Pill,
+            monochrome_icons: true,
+            reduce_motion: true,
             https_only: true,
             vertical_tabs: true,
             split_view: true,
@@ -3285,6 +3499,12 @@ mod tests {
         assert_eq!(value["vertical_tabs"], serde_json::json!(true));
         assert_eq!(value["split_view"], serde_json::json!(true));
         assert_eq!(value["speed_limit_kbps"], serde_json::json!(512));
+        assert_eq!(value["accent"], serde_json::json!("#112233"));
+        assert_eq!(value["density"], serde_json::json!("compact"));
+        assert_eq!(value["ui_scale"], serde_json::json!(125));
+        assert_eq!(value["tab_style"], serde_json::json!("pill"));
+        assert_eq!(value["monochrome_icons"], serde_json::json!(true));
+        assert_eq!(value["reduce_motion"], serde_json::json!(true));
     }
 
     #[test]
@@ -3308,14 +3528,14 @@ mod tests {
     #[test]
     fn layout_rects_switches_between_top_bar_and_left_sidebar() {
         assert_eq!(
-            layout_rects(1000.0, 700.0, false),
+            layout_rects(1000.0, 700.0, false, 100),
             (
                 rect_at(0.0, 0.0, 1000.0, CHROME_HEIGHT),
                 rect_at(0.0, CHROME_HEIGHT, 1000.0, 700.0 - CHROME_HEIGHT),
             )
         );
         assert_eq!(
-            layout_rects(1000.0, 700.0, true),
+            layout_rects(1000.0, 700.0, true, 100),
             (
                 rect_at(0.0, 0.0, VERTICAL_CHROME_WIDTH, 700.0),
                 rect_at(VERTICAL_CHROME_WIDTH, 0.0, 760.0, 700.0),
@@ -3323,7 +3543,7 @@ mod tests {
         );
         // Narrow windows cap the sidebar at half the window width.
         assert_eq!(
-            layout_rects(400.0, 700.0, true),
+            layout_rects(400.0, 700.0, true, 100),
             (
                 rect_at(0.0, 0.0, 200.0, 700.0),
                 rect_at(200.0, 0.0, 200.0, 700.0),
@@ -3331,10 +3551,19 @@ mod tests {
         );
         // Short windows clamp the horizontal content height at zero.
         assert_eq!(
-            layout_rects(500.0, 50.0, false),
+            layout_rects(500.0, 50.0, false, 100),
             (
                 rect_at(0.0, 0.0, 500.0, CHROME_HEIGHT),
                 rect_at(0.0, CHROME_HEIGHT, 500.0, 0.0),
+            )
+        );
+        // UI scale grows the chrome so the CSS zoom matches the WebView bounds.
+        let scaled_chrome = CHROME_HEIGHT * 1.5;
+        assert_eq!(
+            layout_rects(1000.0, 700.0, false, 150),
+            (
+                rect_at(0.0, 0.0, 1000.0, scaled_chrome),
+                rect_at(0.0, scaled_chrome, 1000.0, 700.0 - scaled_chrome),
             )
         );
     }
@@ -3394,7 +3623,7 @@ mod tests {
 
     #[test]
     fn i18n_key_table_lists_every_chrome_string_once() {
-        assert_eq!(I18N_KEYS.len(), 135);
+        assert_eq!(I18N_KEYS.len(), 152);
         let unique: HashSet<&str> = I18N_KEYS.into_iter().collect();
         assert_eq!(unique.len(), I18N_KEYS.len());
     }
