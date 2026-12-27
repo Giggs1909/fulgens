@@ -3,17 +3,125 @@
 
   var START_URL = "fulgens://localhost/start.html";
   var THEMES = ["dark", "light", "amoled"];
+  var PANELS = ["shields", "downloads", "library", "settings"];
+  var SHIELD_LEVELS = ["off", "relaxed", "standard", "strict"];
+  var DOWNLOAD_STATES = ["queued", "running", "paused", "completed", "failed", "canceled"];
 
-  var tabsEl = document.getElementById("tabs");
-  var template = document.getElementById("tab-template");
-  var newTabButton = document.getElementById("new-tab");
-  var backButton = document.getElementById("back");
-  var forwardButton = document.getElementById("forward");
-  var reloadButton = document.getElementById("reload");
-  var themeButton = document.getElementById("theme-toggle");
-  var themeLink = document.getElementById("theme-css");
-  var omniboxForm = document.getElementById("omnibox-form");
-  var omnibox = document.getElementById("omnibox");
+  var SHIELD_LEVEL_FALLBACK = {
+    off: "Off",
+    relaxed: "Relaxed",
+    standard: "Standard",
+    strict: "Strict"
+  };
+
+  var SHIELD_DESC_FALLBACK = {
+    off: "No blocking on this site.",
+    relaxed: "Blocks scripts and XHR requests only.",
+    standard: "Blocks ads, trackers, and most third-party requests.",
+    strict: "Blocks all requests, including top-level navigations."
+  };
+
+  var DOWNLOAD_STATE_FALLBACK = {
+    queued: "Queued",
+    running: "Downloading",
+    paused: "Paused",
+    completed: "Completed",
+    failed: "Failed",
+    canceled: "Canceled"
+  };
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  var tabsEl = byId("tabs");
+  var template = byId("tab-template");
+  var newTabButton = byId("new-tab");
+  var backButton = byId("back");
+  var forwardButton = byId("forward");
+  var reloadButton = byId("reload");
+  var themeButton = byId("theme-toggle");
+  var themeLink = byId("theme-css");
+  var omniboxForm = byId("omnibox-form");
+  var omnibox = byId("omnibox");
+
+  var shieldsButton = byId("shields-button");
+  var downloadsButton = byId("downloads-button");
+  var libraryButton = byId("library-button");
+  var menuButton = byId("menu-button");
+
+  var panelSections = {
+    shields: byId("panel-shields"),
+    downloads: byId("panel-downloads"),
+    library: byId("panel-library"),
+    settings: byId("panel-settings")
+  };
+  var panelTriggers = {
+    shields: shieldsButton,
+    downloads: downloadsButton,
+    library: libraryButton,
+    settings: menuButton
+  };
+
+  var shieldLevelButtons = Array.prototype.slice.call(document.querySelectorAll("[data-shield-level]"));
+  var shieldsHost = byId("shields-host");
+  var shieldsNoSite = byId("shields-nosite");
+  var shieldsLevelValue = byId("shields-level-value");
+  var shieldsBlocked = byId("shields-blocked");
+  var shieldsLists = byId("shields-lists");
+  var shieldsUpdated = byId("shields-updated");
+  var shieldsLevelDesc = byId("shields-level-desc");
+  var shieldsRefreshButton = byId("shields-refresh");
+
+  var downloadAddForm = byId("download-add-form");
+  var downloadUrlInput = byId("download-url");
+  var downloadsOpenFolder = byId("downloads-open-folder");
+  var downloadsList = byId("downloads-list");
+  var downloadsEmpty = byId("downloads-empty");
+
+  var libraryTabsEl = byId("library-tabs");
+  var libraryTabButtons = Array.prototype.slice.call(document.querySelectorAll("[data-library-tab]"));
+  var bookmarksPanel = byId("library-bookmarks-panel");
+  var historyPanel = byId("library-history-panel");
+  var currentTitleEl = byId("library-current-title");
+  var currentUrlEl = byId("library-current-url");
+  var bookmarkToggle = byId("bookmark-toggle");
+  var bookmarksList = byId("bookmarks-list");
+  var bookmarksEmpty = byId("bookmarks-empty");
+  var historyClearButton = byId("history-clear");
+  var historyList = byId("history-list");
+  var historyEmpty = byId("history-empty");
+
+  var themeButtons = Array.prototype.slice.call(document.querySelectorAll("#settings-theme [data-theme]"));
+  var settingsNeedsTab = Array.prototype.slice.call(document.querySelectorAll("#panel-settings [data-needs-tab]"));
+  var settingsVersion = byId("settings-version");
+  var clearDataButton = byId("clear-data");
+  var clearConfirmTimer = null;
+
+  var i18nText = [];
+  var i18nLabels = [];
+  var i18nPlaceholders = [];
+  document.querySelectorAll("[data-i18n]").forEach(function (element) {
+    i18nText.push({
+      el: element,
+      key: element.getAttribute("data-i18n"),
+      fallback: element.textContent
+    });
+  });
+  document.querySelectorAll("[data-i18n-label]").forEach(function (element) {
+    i18nLabels.push({
+      el: element,
+      key: element.getAttribute("data-i18n-label"),
+      fallback: element.getAttribute("aria-label") || ""
+    });
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(function (element) {
+    i18nPlaceholders.push({
+      el: element,
+      key: element.getAttribute("data-i18n-placeholder"),
+      fallback: element.getAttribute("placeholder") || ""
+    });
+  });
 
   var tabElements = new Map();
   var mouseDownInOmnibox = false;
@@ -21,12 +129,20 @@
   var state = {
     snapshot: { tabs: [], active_id: null, theme: null, strings: {} },
     strings: {},
+    stringsRev: 0,
     activeId: null,
     activeUrl: "",
+    activeTitle: "",
     appliedTheme: null,
     omniboxDirty: false,
     focusOmniboxOnUpdate: false,
-    focusActiveOnUpdate: false
+    focusActiveOnUpdate: false,
+    panel: "none",
+    libraryTab: "bookmarks",
+    downloads: [],
+    bookmarks: [],
+    history: [],
+    clearConfirm: false
   };
 
   function send(command) {
@@ -53,6 +169,94 @@
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
+  function t(key, fallback) {
+    var value = state.strings[key];
+    return typeof value === "string" && value !== "" ? value : fallback;
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null && text !== "") node.textContent = String(text);
+    return node;
+  }
+
+  function formatBytes(value) {
+    var bytes = Number(value);
+    if (!isFinite(bytes) || bytes <= 0) return "0 B";
+    var units = ["B", "KB", "MB", "GB", "TB"];
+    var index = 0;
+    while (bytes >= 1024 && index < units.length - 1) {
+      bytes /= 1024;
+      index += 1;
+    }
+    if (index === 0) return Math.round(bytes) + " B";
+    return (bytes >= 100 ? bytes.toFixed(0) : bytes.toFixed(1)) + " " + units[index];
+  }
+
+  function hostFromUrl(url) {
+    if (typeof url !== "string" || url === "") return "";
+    try {
+      var parsed = new URL(url);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+      return parsed.hostname || "";
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function fileNameFromUrl(url) {
+    if (typeof url !== "string" || url === "") return "";
+    try {
+      var parsed = new URL(url);
+      var segment = parsed.pathname.split("/").filter(Boolean).pop() || "";
+      try {
+        return decodeURIComponent(segment);
+      } catch (error) {
+        return segment;
+      }
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function normalizeLinks(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    raw.forEach(function (item) {
+      if (!item || typeof item !== "object") return;
+      if (typeof item.url !== "string" || item.url === "") return;
+      out.push({
+        url: item.url,
+        title: typeof item.title === "string" ? item.title : ""
+      });
+    });
+    return out;
+  }
+
+  function toBytes(value) {
+    return typeof value === "number" && isFinite(value) && value > 0 ? value : 0;
+  }
+
+  function normalizeDownloads(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    raw.forEach(function (item) {
+      if (!item || typeof item !== "object") return;
+      out.push({
+        id: item.id,
+        file_name: typeof item.file_name === "string" ? item.file_name : "",
+        url: typeof item.url === "string" ? item.url : "",
+        state: typeof item.state === "string" ? item.state.toLowerCase() : "",
+        downloaded: toBytes(item.downloaded),
+        total: toBytes(item.total),
+        bytes_per_sec: toBytes(item.bytes_per_sec),
+        error: typeof item.error === "string" ? item.error : ""
+      });
+    });
+    return out;
+  }
+
   // -------------------------------------------------------------------------
   // Strings and theme
   // -------------------------------------------------------------------------
@@ -60,6 +264,7 @@
   function mergeStrings(next) {
     if (!next || typeof next !== "object") return;
     var merged = {};
+    var changed = false;
     var key;
     for (key in state.strings) {
       if (Object.prototype.hasOwnProperty.call(state.strings, key)) {
@@ -68,10 +273,12 @@
     }
     for (key in next) {
       if (Object.prototype.hasOwnProperty.call(next, key) && typeof next[key] === "string") {
+        if (merged[key] !== next[key]) changed = true;
         merged[key] = next[key];
       }
     }
     state.strings = merged;
+    if (changed) state.stringsRev += 1;
   }
 
   function applyStrings() {
@@ -86,9 +293,29 @@
     setLabel(forwardButton, strings.toolbar_forward);
     setLabel(reloadButton, strings.toolbar_reload);
     setLabel(themeButton, strings.theme_toggle);
+    setLabel(shieldsButton, strings.toolbar_shields);
+    setLabel(downloadsButton, strings.toolbar_downloads);
+    setLabel(libraryButton, strings.toolbar_library);
+    setLabel(menuButton, strings.toolbar_menu);
     tabElements.forEach(function (entry) {
       setLabel(entry.close, strings.tab_close);
     });
+    i18nText.forEach(function (item) {
+      item.el.textContent = t(item.key, item.fallback);
+    });
+    i18nLabels.forEach(function (item) {
+      var text = t(item.key, item.fallback);
+      item.el.setAttribute("aria-label", text);
+      item.el.title = text;
+    });
+    i18nPlaceholders.forEach(function (item) {
+      var text = t(item.key, item.fallback);
+      item.el.placeholder = text;
+      setLabel(item.el, text);
+    });
+    if (!state.clearConfirm) {
+      clearDataButton.textContent = t("settings_clear_data", "Clear browsing data");
+    }
   }
 
   function applyTheme(theme) {
@@ -298,6 +525,11 @@
     }
     state.activeId = activeTab ? activeTab.id : null;
     state.activeUrl = activeTab && typeof activeTab.url === "string" ? activeTab.url : "";
+    state.activeTitle = activeTab
+      ? (typeof activeTab.title === "string" && activeTab.title !== ""
+        ? activeTab.title
+        : t("untitled", "Untitled"))
+      : "";
     backButton.disabled = !(activeTab && activeTab.can_back === true);
     forwardButton.disabled = !(activeTab && activeTab.can_forward === true);
     reloadButton.disabled = !activeTab;
@@ -361,12 +593,567 @@
   themeButton.addEventListener("click", function () { send({ cmd: "cycle_theme" }); });
   tabsEl.addEventListener("keydown", handleTabListKeydown);
 
+  shieldsButton.addEventListener("click", function () { requestPanel("shields"); });
+  downloadsButton.addEventListener("click", function () { requestPanel("downloads"); });
+  libraryButton.addEventListener("click", function () { requestPanel("library"); });
+  menuButton.addEventListener("click", function () { requestPanel("settings"); });
+
+  // -------------------------------------------------------------------------
+  // Panels
+  // -------------------------------------------------------------------------
+
+  function closePanel() {
+    if (state.panel === "none") return;
+    send({ cmd: "set_panel", panel: "none" });
+  }
+
+  function requestPanel(name) {
+    if (state.panel === name) closePanel();
+    else send({ cmd: "set_panel", panel: name });
+  }
+
+  function focusWithoutScroll(element) {
+    if (!element) return;
+    try {
+      element.focus({ preventScroll: true });
+    } catch (error) {
+      element.focus();
+    }
+  }
+
+  function firstDefined(values) {
+    for (var i = 0; i < values.length; i += 1) {
+      if (values[i] !== undefined && values[i] !== null && values[i] !== "") return values[i];
+    }
+    return undefined;
+  }
+
+  function toCount(value) {
+    if (typeof value === "number" && isFinite(value) && value >= 0) return Math.floor(value);
+    if (typeof value === "string" && value.trim() !== "" && isFinite(Number(value))) {
+      return Math.max(0, Math.floor(Number(value)));
+    }
+    return null;
+  }
+
+  // Canonical snapshot shape is `shields: { host, level, blocked, lists, updated }`;
+  // a few flat aliases are accepted so older/newer shells keep working.
+  function readShields() {
+    var snapshot = state.snapshot;
+    var raw = snapshot.shields && typeof snapshot.shields === "object" ? snapshot.shields : {};
+    var activeHost = hostFromUrl(state.activeUrl);
+    var rawHost = firstDefined([raw.host, raw.site_host, raw.site, snapshot.shield_host]);
+    var rawLevel = firstDefined([raw.level, raw.shield_level, raw.site_level, snapshot.shield_level]);
+    var rawBlocked = firstDefined([raw.blocked, raw.blocked_total, raw.blocked_requests, raw.total_blocked, raw.blocked_count, snapshot.shield_blocked]);
+    var rawLists = firstDefined([raw.lists, raw.list_count, raw.lists_count, snapshot.shield_lists]);
+    var rawUpdated = firstDefined([raw.updated, raw.last_updated, raw.updated_at, raw.lists_updated, snapshot.shield_updated]);
+    var level = typeof rawLevel === "string" ? rawLevel.toLowerCase() : "";
+    if (SHIELD_LEVELS.indexOf(level) === -1) level = "standard";
+    return {
+      enabled: activeHost !== "",
+      host: activeHost || (typeof rawHost === "string" ? rawHost : ""),
+      level: level,
+      blocked: toCount(rawBlocked),
+      lists: toCount(rawLists),
+      updated: rawUpdated
+    };
+  }
+
+  function formatUpdated(value) {
+    if (value === undefined || value === null || value === "") return t("shields_never", "Never");
+    if (typeof value === "number" && isFinite(value) && value > 0) {
+      var fromNumber = new Date(value > 1e12 ? value : value * 1000);
+      return isNaN(fromNumber.getTime()) ? String(value) : fromNumber.toLocaleString();
+    }
+    if (typeof value === "string") {
+      var trimmed = value.trim();
+      if (trimmed === "") return t("shields_never", "Never");
+      // ISO-like timestamps are formatted; free-form status text is shown as-is.
+      if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+        var fromString = new Date(trimmed);
+        if (!isNaN(fromString.getTime())) return fromString.toLocaleString();
+      }
+      return trimmed;
+    }
+    return t("shields_never", "Never");
+  }
+
+  function renderShields() {
+    var info = readShields();
+    var disabled = !info.enabled;
+    shieldsNoSite.hidden = !disabled;
+    shieldsHost.textContent = info.host || "\u2014";
+    shieldsHost.title = info.host || "";
+    shieldsLevelValue.textContent = t("shields_level_" + info.level, SHIELD_LEVEL_FALLBACK[info.level]);
+    shieldsBlocked.textContent = info.blocked === null ? "\u2014" : String(info.blocked);
+    shieldsLists.textContent = info.lists === null ? "\u2014" : String(info.lists);
+    shieldsUpdated.textContent = formatUpdated(info.updated);
+    shieldsLevelDesc.textContent = t("shields_level_" + info.level + "_desc", SHIELD_DESC_FALLBACK[info.level]);
+    shieldLevelButtons.forEach(function (button) {
+      var active = button.getAttribute("data-shield-level") === info.level;
+      button.disabled = disabled;
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+      button.classList.toggle("is-active", active);
+    });
+    shieldsRefreshButton.disabled = disabled;
+  }
+
+  function renderList(container, items, build) {
+    var sig = state.stringsRev + "\n" + JSON.stringify(items);
+    if (container.__fulgensSig === sig) return;
+    container.__fulgensSig = sig;
+    var active = document.activeElement;
+    var focusKey = active && container.contains(active) ? active.getAttribute("data-focus") : null;
+    var fragment = document.createDocumentFragment();
+    items.forEach(function (item, index) {
+      var node = build(item, index);
+      if (node) fragment.appendChild(node);
+    });
+    while (container.firstChild) container.removeChild(container.firstChild);
+    container.appendChild(fragment);
+    if (!focusKey) return;
+    var restored = container.querySelector('[data-focus="' + focusKey + '"]');
+    if (!restored) {
+      var rowMatch = /^([a-z]+-\d+)-/.exec(focusKey);
+      if (rowMatch) restored = container.querySelector('[data-focus^="' + rowMatch[1] + '-"]');
+    }
+    if (restored && !restored.disabled) restored.focus();
+  }
+
+  function buildDownloadItem(item, index) {
+    var stateName = DOWNLOAD_STATES.indexOf(item.state) === -1 ? "unknown" : item.state;
+    var label = stateName === "unknown"
+      ? (item.state || DOWNLOAD_STATE_FALLBACK.failed)
+      : t("downloads_state_" + stateName, DOWNLOAD_STATE_FALLBACK[stateName]);
+    var row = el("article", "item download-item");
+    row.setAttribute("data-state", stateName);
+
+    var head = el("div", "item-head");
+    var main = el("div", "item-main");
+    var titleText = item.file_name || fileNameFromUrl(item.url) || t("downloads_untitled", "Download");
+    var title = el("div", "item-title", titleText);
+    title.title = titleText;
+    main.appendChild(title);
+    if (item.url) {
+      var sub = el("div", "item-sub", item.url);
+      sub.title = item.url;
+      main.appendChild(sub);
+    }
+    head.appendChild(main);
+    var badge = el("span", "badge", label);
+    badge.setAttribute("data-state", stateName);
+    head.appendChild(badge);
+    row.appendChild(head);
+
+    var progress = document.createElement("progress");
+    progress.className = "progress";
+    progress.max = 100;
+    var known = item.total > 0;
+    if (stateName === "completed") {
+      progress.value = 100;
+    } else if (known) {
+      progress.value = Math.min(100, Math.max(0, (item.downloaded / item.total) * 100));
+    } else if (stateName === "running" || stateName === "queued") {
+      // No value attribute: native indeterminate progress.
+    } else {
+      progress.value = 0;
+    }
+    progress.setAttribute("aria-label", t("downloads_progress", "Download progress"));
+    row.appendChild(progress);
+
+    var meta = el("div", "item-meta");
+    var sizeText;
+    if (known) sizeText = formatBytes(item.downloaded) + " / " + formatBytes(item.total);
+    else if (item.downloaded > 0) sizeText = formatBytes(item.downloaded);
+    else sizeText = "\u2014";
+    meta.appendChild(el("span", "meta-size", sizeText));
+    if (stateName === "running" && item.bytes_per_sec > 0) {
+      meta.appendChild(el("span", "meta-speed", formatBytes(item.bytes_per_sec) + "/s"));
+    }
+    row.appendChild(meta);
+
+    if (item.error) row.appendChild(el("p", "item-error", item.error));
+
+    var actions = el("div", "item-actions");
+    var addAction = function (action, labelKey, fallback) {
+      var button = el("button", "btn btn-small", t(labelKey, fallback));
+      button.type = "button";
+      button.setAttribute("data-download-action", action);
+      button.setAttribute("data-index", String(index));
+      button.setAttribute("data-focus", "download-" + index + "-" + action);
+      actions.appendChild(button);
+    };
+    if (stateName === "running" || stateName === "queued") addAction("pause", "downloads_pause", "Pause");
+    if (stateName === "paused") addAction("resume", "downloads_resume", "Resume");
+    if (stateName === "running" || stateName === "queued" || stateName === "paused") addAction("cancel", "downloads_cancel", "Cancel");
+    if (stateName === "completed" || stateName === "failed" || stateName === "canceled" || stateName === "unknown") {
+      addAction("remove", "downloads_remove", "Remove");
+    }
+    row.appendChild(actions);
+    return row;
+  }
+
+  function renderDownloads() {
+    var empty = state.downloads.length === 0;
+    downloadsEmpty.hidden = !empty;
+    downloadsList.hidden = empty;
+    renderList(downloadsList, state.downloads, buildDownloadItem);
+  }
+
+  function canBookmarkActivePage() {
+    return state.activeId !== null && state.activeUrl !== "" && state.activeUrl !== START_URL;
+  }
+
+  function bookmarkActivePage() {
+    if (!canBookmarkActivePage()) return;
+    send({
+      cmd: "toggle_bookmark",
+      url: state.activeUrl,
+      title: state.activeTitle || t("untitled", "Untitled")
+    });
+  }
+
+  function makeListButton(label, action, kind, index) {
+    var button = el("button", "btn btn-small", label);
+    button.type = "button";
+    button.setAttribute("data-lib-action", action);
+    button.setAttribute("data-index", String(index));
+    button.setAttribute("data-focus", "lib-" + kind + "-" + action + "-" + index);
+    return button;
+  }
+
+  function buildLinkItem(item, index, kind) {
+    var row = el("article", "item link-item");
+    var main = el("div", "item-main");
+    var titleText = item.title || item.url;
+    var title = el("div", "item-title", titleText);
+    title.title = titleText;
+    main.appendChild(title);
+    var sub = el("div", "item-sub", item.url);
+    sub.title = item.url;
+    main.appendChild(sub);
+    row.appendChild(main);
+
+    var actions = el("div", "item-actions");
+    actions.appendChild(makeListButton(
+      t("library_open", "Open"),
+      kind === "bookmark" ? "open-bookmark" : "open-history",
+      kind,
+      index
+    ));
+    if (kind === "bookmark") {
+      actions.appendChild(makeListButton(t("library_remove", "Remove"), "remove-bookmark", kind, index));
+    }
+    row.appendChild(actions);
+    return row;
+  }
+
+  function setLibraryTab(tab) {
+    if (tab !== "bookmarks" && tab !== "history") return;
+    if (state.libraryTab === tab) return;
+    state.libraryTab = tab;
+    if (state.panel === "library") renderLibrary();
+  }
+
+  function toggleLibrary(tab) {
+    if (state.panel === "library" && state.libraryTab === tab) {
+      closePanel();
+      return;
+    }
+    if (state.libraryTab !== tab) {
+      state.libraryTab = tab;
+      if (state.panel === "library") renderLibrary();
+    }
+    send({ cmd: "set_panel", panel: "library" });
+  }
+
+  function renderLibrary() {
+    libraryTabButtons.forEach(function (button) {
+      var active = button.getAttribute("data-library-tab") === state.libraryTab;
+      button.setAttribute("aria-selected", active ? "true" : "false");
+      button.tabIndex = active ? 0 : -1;
+      button.classList.toggle("is-active", active);
+    });
+    bookmarksPanel.hidden = state.libraryTab !== "bookmarks";
+    historyPanel.hidden = state.libraryTab !== "history";
+
+    var hasPage = state.activeId !== null && state.activeUrl !== "";
+    var canBookmark = canBookmarkActivePage();
+    var bookmarked = canBookmark && state.bookmarks.some(function (item) {
+      return item.url === state.activeUrl;
+    });
+    currentTitleEl.textContent = hasPage
+      ? (state.activeTitle || state.activeUrl)
+      : t("library_no_page", "No active page");
+    currentTitleEl.title = currentTitleEl.textContent;
+    currentUrlEl.textContent = hasPage ? state.activeUrl : "";
+    currentUrlEl.title = hasPage ? state.activeUrl : "";
+    currentUrlEl.hidden = !hasPage;
+    bookmarkToggle.disabled = !canBookmark;
+    bookmarkToggle.setAttribute("aria-pressed", bookmarked ? "true" : "false");
+    bookmarkToggle.classList.toggle("is-active", bookmarked);
+    bookmarkToggle.textContent = bookmarked
+      ? t("library_bookmarked", "Bookmarked")
+      : t("library_bookmark_page", "Bookmark this page");
+
+    bookmarksEmpty.hidden = state.bookmarks.length > 0;
+    bookmarksList.hidden = state.bookmarks.length === 0;
+    renderList(bookmarksList, state.bookmarks, function (item, index) {
+      return buildLinkItem(item, index, "bookmark");
+    });
+
+    historyEmpty.hidden = state.history.length > 0;
+    historyList.hidden = state.history.length === 0;
+    historyClearButton.disabled = state.history.length === 0;
+    renderList(historyList, state.history, function (item, index) {
+      return buildLinkItem(item, index, "history");
+    });
+  }
+
+  function resetClearConfirm() {
+    if (clearConfirmTimer !== null) {
+      window.clearTimeout(clearConfirmTimer);
+      clearConfirmTimer = null;
+    }
+    state.clearConfirm = false;
+    clearDataButton.classList.remove("is-confirming");
+    clearDataButton.textContent = t("settings_clear_data", "Clear browsing data");
+  }
+
+  function handleClearData() {
+    if (!state.clearConfirm) {
+      state.clearConfirm = true;
+      clearDataButton.classList.add("is-confirming");
+      clearDataButton.textContent = t("settings_clear_confirm", "Click again to confirm");
+      clearConfirmTimer = window.setTimeout(resetClearConfirm, 3000);
+      return;
+    }
+    resetClearConfirm();
+    send({ cmd: "clear_data" });
+  }
+
+  function handleSettingsAction(action) {
+    if (action === "print") {
+      send({ cmd: "print" });
+    } else if (action === "devtools") {
+      send({ cmd: "devtools" });
+    } else if (action === "sleep_tab") {
+      if (state.activeId === null) return;
+      send({ cmd: "sleep_tab" });
+    } else if (action === "close_tab") {
+      if (state.activeId === null) return;
+      send({ cmd: "close_tab", id: state.activeId });
+    } else if (action === "clear_data") {
+      handleClearData();
+    }
+  }
+
+  function renderSettings() {
+    var hasTab = state.activeId !== null;
+    var theme = state.snapshot.theme;
+    themeButtons.forEach(function (button) {
+      var active = button.getAttribute("data-theme") === theme;
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+      button.classList.toggle("is-active", active);
+    });
+    settingsNeedsTab.forEach(function (button) {
+      button.disabled = !hasTab;
+    });
+    var version = state.snapshot.version;
+    var text = typeof version === "string" || typeof version === "number" ? String(version).trim() : "";
+    settingsVersion.textContent = text;
+    settingsVersion.hidden = text === "";
+  }
+
+  function renderPanel(name) {
+    if (name === "shields") renderShields();
+    else if (name === "downloads") renderDownloads();
+    else if (name === "library") renderLibrary();
+    else if (name === "settings") renderSettings();
+  }
+
+  function reconcilePanel() {
+    var previousPanel = state.panel;
+    var raw = state.snapshot.panel;
+    var next = PANELS.indexOf(raw) === -1 ? "none" : raw;
+    state.panel = next;
+
+    var previousSection = previousPanel !== "none" ? panelSections[previousPanel] : null;
+    var active = document.activeElement;
+    var focusWasInPanel = Boolean(previousSection && active && previousSection.contains(active));
+
+    document.documentElement.classList.toggle("panel-open", next !== "none");
+    PANELS.forEach(function (name) {
+      var section = panelSections[name];
+      var trigger = panelTriggers[name];
+      var open = name === next;
+      if (section) section.hidden = !open;
+      if (trigger) {
+        trigger.setAttribute("aria-expanded", open ? "true" : "false");
+        trigger.classList.toggle("is-active", open);
+      }
+    });
+
+    if (next === "none") {
+      if (state.clearConfirm) resetClearConfirm();
+      if (previousPanel !== "none" && focusWasInPanel) {
+        var closedTrigger = panelTriggers[previousPanel];
+        if (closedTrigger) closedTrigger.focus();
+      }
+      return;
+    }
+
+    if (next !== "settings" && state.clearConfirm) resetClearConfirm();
+    renderPanel(next);
+
+    if (next !== previousPanel) {
+      if (next === "downloads") {
+        downloadUrlInput.focus();
+        downloadUrlInput.select();
+      } else {
+        focusWithoutScroll(panelSections[next]);
+      }
+    }
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-close-panel]"), function (button) {
+    button.addEventListener("click", closePanel);
+  });
+
+  panelSections.shields.addEventListener("click", function (event) {
+    var target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    var levelButton = target.closest("[data-shield-level]");
+    if (levelButton) {
+      if (levelButton.disabled) return;
+      var info = readShields();
+      if (!info.enabled || !info.host) return;
+      send({
+        cmd: "set_shield_level",
+        host: info.host,
+        level: levelButton.getAttribute("data-shield-level")
+      });
+      return;
+    }
+    var refreshButton = target.closest("#shields-refresh");
+    if (refreshButton) {
+      if (refreshButton.disabled) return;
+      send({ cmd: "refresh_shields" });
+    }
+  });
+
+  downloadAddForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var url = downloadUrlInput.value.trim();
+    if (!url) {
+      downloadUrlInput.focus();
+      return;
+    }
+    send({ cmd: "download_add", url: url });
+    downloadUrlInput.value = "";
+    downloadUrlInput.focus();
+  });
+
+  downloadsOpenFolder.addEventListener("click", function () {
+    send({ cmd: "open_downloads_dir" });
+  });
+
+  downloadsList.addEventListener("click", function (event) {
+    var target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    var button = target.closest("[data-download-action]");
+    if (!button || button.disabled) return;
+    var index = Number(button.getAttribute("data-index"));
+    var item = state.downloads[index];
+    if (!item) return;
+    send({
+      cmd: "download_action",
+      id: item.id,
+      action: button.getAttribute("data-download-action")
+    });
+  });
+
+  panelSections.library.addEventListener("click", function (event) {
+    var target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    var tabButton = target.closest("[data-library-tab]");
+    if (tabButton) {
+      setLibraryTab(tabButton.getAttribute("data-library-tab"));
+      return;
+    }
+    var toggle = target.closest("#bookmark-toggle");
+    if (toggle) {
+      if (toggle.disabled) return;
+      bookmarkActivePage();
+      return;
+    }
+    var clearButton = target.closest("#history-clear");
+    if (clearButton) {
+      if (clearButton.disabled) return;
+      send({ cmd: "clear_history" });
+      return;
+    }
+    var actionButton = target.closest("[data-lib-action]");
+    if (!actionButton || actionButton.disabled) return;
+    var action = actionButton.getAttribute("data-lib-action");
+    var index = Number(actionButton.getAttribute("data-index"));
+    if (action === "open-bookmark" || action === "open-history") {
+      var list = action === "open-bookmark" ? state.bookmarks : state.history;
+      var item = list[index];
+      if (item) send({ cmd: "navigate", input: item.url });
+    } else if (action === "remove-bookmark") {
+      var bookmark = state.bookmarks[index];
+      if (bookmark) send({ cmd: "remove_bookmark", url: bookmark.url });
+    }
+  });
+
+  libraryTabsEl.addEventListener("keydown", function (event) {
+    var key = event.key;
+    if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
+    event.preventDefault();
+    var next = key === "Home"
+      ? "bookmarks"
+      : (key === "End"
+        ? "history"
+        : (state.libraryTab === "bookmarks" ? "history" : "bookmarks"));
+    setLibraryTab(next);
+    libraryTabButtons.forEach(function (button) {
+      if (button.getAttribute("data-library-tab") === next) button.focus();
+    });
+  });
+
+  panelSections.settings.addEventListener("click", function (event) {
+    var target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    var themeButtonEl = target.closest("button[data-theme]");
+    if (themeButtonEl) {
+      send({ cmd: "set_theme", theme: themeButtonEl.getAttribute("data-theme") });
+      return;
+    }
+    var zoomButton = target.closest("[data-zoom]");
+    if (zoomButton) {
+      if (zoomButton.disabled) return;
+      send({ cmd: "zoom", action: zoomButton.getAttribute("data-zoom") });
+      return;
+    }
+    var actionButton = target.closest("[data-settings-action]");
+    if (!actionButton || actionButton.disabled) return;
+    handleSettingsAction(actionButton.getAttribute("data-settings-action"));
+  });
+
   // -------------------------------------------------------------------------
   // Keyboard shortcuts (active while the chrome WebView has focus)
   // -------------------------------------------------------------------------
 
   document.addEventListener("keydown", function (event) {
     if (event.defaultPrevented) return;
+    if (event.key === "Escape") {
+      if (state.panel !== "none") {
+        event.preventDefault();
+        closePanel();
+      }
+      return;
+    }
     var mod = event.ctrlKey || event.metaKey;
     if (!mod || event.altKey) return;
     var key = event.key;
@@ -377,7 +1164,13 @@
       cycleActiveTab(event.shiftKey ? -1 : 1);
       return;
     }
-    if (event.shiftKey) return;
+    if (event.shiftKey) {
+      if (lower === "b") {
+        event.preventDefault();
+        toggleLibrary("bookmarks");
+      }
+      return;
+    }
     if (lower === "t") {
       event.preventDefault();
       requestNewTab();
@@ -388,6 +1181,18 @@
     } else if (lower === "l") {
       event.preventDefault();
       focusOmnibox();
+    } else if (lower === "j") {
+      event.preventDefault();
+      requestPanel("downloads");
+    } else if (lower === "h") {
+      event.preventDefault();
+      toggleLibrary("history");
+    } else if (lower === "b") {
+      event.preventDefault();
+      bookmarkActivePage();
+    } else if (lower === ",") {
+      event.preventDefault();
+      requestPanel("settings");
     } else if (key >= "1" && key <= "9") {
       var tabs = state.snapshot.tabs;
       if (!tabs.length) return;
@@ -405,6 +1210,9 @@
   function update(snapshot) {
     if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.tabs)) return;
     state.snapshot = snapshot;
+    state.downloads = normalizeDownloads(snapshot.downloads);
+    state.bookmarks = normalizeLinks(snapshot.bookmarks);
+    state.history = normalizeLinks(snapshot.history);
     mergeStrings(snapshot.strings);
     applyStrings();
     applyTheme(snapshot.theme);
@@ -430,6 +1238,8 @@
         activeEntry.root.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
     }
+
+    reconcilePanel();
 
     if (state.focusOmniboxOnUpdate) {
       focusOmnibox();

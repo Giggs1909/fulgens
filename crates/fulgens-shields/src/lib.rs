@@ -1,13 +1,61 @@
 //! Shields content blocker for Fulgens.
 //!
 //! Wraps the `adblock` engine (network blocking + cosmetic resources) and adds
-//! Fulgens' per-site shield levels (`Off` / `Relaxed` / `Standard` / `Strict`).
+//! Fulgens' per-site shield levels (`Off` / `Relaxed` / `Standard` / `Strict`),
+//! a persistent filter-list manager ([`ShieldsRuntime`]) and policy
+//! persistence (`<data>/shields/policy.json`).
 //!
 //! The engine is rebuilt from all lists added so far whenever
-//! [`Shields::add_filter_list`] is called, so callers should batch list loads
-//! and swap the whole [`Shields`] value behind a lock when updating lists.
+//! [`Shields::add_filter_list`] / [`Shields::add_filter_lists`] is called, so
+//! callers should batch list loads (or use [`ShieldsRuntime`], which does it).
+//!
+//! # Example
+//!
+//! ```no_run
+//! use fulgens_shields::{ShieldLevel, ShieldList, ShieldsRuntime};
+//!
+//! # fn main() -> Result<(), fulgens_shields::ShieldsError> {
+//! // Loads `<data>/shields/policy.json` and cached lists; no network I/O.
+//! let mut shields = ShieldsRuntime::new("/path/to/app-data");
+//!
+//! // Blocking conditional GET for every enabled list (EasyList + EasyPrivacy).
+//! // Call from a worker thread if the UI must stay responsive.
+//! for result in shields.refresh() {
+//!     println!("{}: {:?}", result.id, result.status);
+//! }
+//!
+//! // ...or load local rules without any network access.
+//! let rules = "||ads.example.com^\nexample.com##.ad-banner\n";
+//! shields.add_list_from_text("local", rules)?;
+//!
+//! // Network decision for a page (updates the blocked-requests counter).
+//! let decision = shields.check_request(
+//!     "https://ads.example.com/banner.js",
+//!     "https://example.com/",
+//!     "script",
+//!     "GET",
+//! )?;
+//! if decision.blocked {
+//!     // cancel the request in the webview
+//! }
+//!
+//! // CSS to inject into the page (updates the cosmetic-hides counter).
+//! let css = shields.cosmetic_css("https://example.com/");
+//!
+//! // Per-site override, persisted to `<data>/shields/policy.json`.
+//! shields.set_site_level("example.com", ShieldLevel::Off)?;
+//! println!("{:?} {}", shields.stats(), css.len());
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! For custom list sets (for example uBlock or AdGuard lists) build the runtime
+//! with [`ShieldsRuntime::with_lists`] and [`ShieldList`] descriptors.
+
+mod runtime;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use adblock::lists::ParseOptions;
 use adblock::request::{Request, RequestError};
@@ -16,16 +64,33 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::Url;
 
+pub use runtime::{
+    ADGUARD_BASE_URL, EASYLIST_URL, EASYPRIVACY_URL, ListCacheMeta, ListRefreshResult, ListStatus,
+    RefreshStatus, RuntimeStats, ShieldList, ShieldsRuntime, UBLOCK_FILTERS_URL,
+};
+
 /// Default shield level for hosts without an explicit policy entry.
 pub const DEFAULT_SHIELD_LEVEL: ShieldLevel = ShieldLevel::Standard;
 
-/// Errors returned by [`Shields`] operations.
+/// Errors returned by [`Shields`] and [`ShieldsRuntime`] operations.
 #[derive(Debug, Error)]
 pub enum ShieldsError {
     /// The URL, page URL, request type, or method could not be turned into an
     /// adblock request.
     #[error("invalid request: {0}")]
     Request(#[from] RequestError),
+    /// A filter list could not be fetched or the HTTP response was unusable.
+    #[error("http error: {0}")]
+    Http(String),
+    /// A cache, metadata or policy file could not be read or written.
+    #[error("i/o error: {0}")]
+    Io(#[from] std::io::Error),
+    /// A JSON cache metadata or policy file was malformed.
+    #[error("json error: {0}")]
+    Json(#[from] serde_json::Error),
+    /// A list id contains characters that are not safe for a file name.
+    #[error("invalid list id: {0:?}")]
+    InvalidListId(String),
 }
 
 /// Result of checking a network request against the filter lists and the
@@ -59,6 +124,35 @@ pub struct CosmeticResult {
     /// `true` when the page has a `$generichide` exception: generic class/id
     /// selectors must not be applied on top of `hide_selectors`.
     pub generichide: bool,
+}
+
+/// Cumulative Shields activity counters.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShieldStats {
+    /// Network requests blocked by [`Shields::check`] / [`ShieldsRuntime::check_request`]
+    /// or counted explicitly with [`Shields::record_blocked`].
+    pub blocked_requests: u64,
+    /// Cosmetic hide selectors injected into pages, counted with
+    /// [`Shields::record_cosmetic_hides`] / [`ShieldsRuntime::cosmetic_css`].
+    pub cosmetic_hides: u64,
+}
+
+/// Converts cosmetic filtering results into CSS for injection into a page.
+///
+/// Every hide selector becomes one `selector { display: none !important; }`
+/// rule. Returns an empty string when there is nothing to hide.
+pub fn cosmetic_css(result: &CosmeticResult) -> String {
+    let mut css = String::new();
+    for selector in &result.hide_selectors {
+        let selector = selector.trim();
+        if selector.is_empty() {
+            continue;
+        }
+        css.push_str(selector);
+        css.push_str(" { display: none !important; }\n");
+    }
+    css
 }
 
 /// Per-site shield level.
@@ -156,10 +250,14 @@ impl ShieldsPolicy {
 ///
 /// `Shields` is `Send + Sync` (the adblock `single-thread` feature is off), so
 /// it can live behind a `Mutex` / `RwLock` shared by the UI and network hooks.
+/// Its activity counters are atomics, so [`Shields::check`] updates them
+/// through `&self`.
 pub struct Shields {
     engine: Engine,
     filter_set: FilterSet,
     policy: ShieldsPolicy,
+    blocked_requests: AtomicU64,
+    cosmetic_hides: AtomicU64,
 }
 
 impl Shields {
@@ -180,12 +278,14 @@ impl Shields {
         Ok(shields)
     }
 
-    fn with_debug(debug: bool) -> Self {
+    pub(crate) fn with_debug(debug: bool) -> Self {
         let filter_set = FilterSet::new(debug);
         Self {
             engine: Engine::new_with_filter_set(filter_set.clone()),
             filter_set,
             policy: ShieldsPolicy::new(),
+            blocked_requests: AtomicU64::new(0),
+            cosmetic_hides: AtomicU64::new(0),
         }
     }
 
@@ -195,12 +295,29 @@ impl Shields {
     /// Returns the number of non-comment rule lines in `rules` (rules the
     /// engine rejects are still counted).
     pub fn add_filter_list(&mut self, rules: &str) -> Result<usize, ShieldsError> {
+        self.add_filter_lists([rules])
+    }
+
+    /// Adds several filter lists and rebuilds the engine once.
+    ///
+    /// Prefer this over repeated [`Shields::add_filter_list`] calls: every call
+    /// recompiles the whole engine from all rules added so far.
+    ///
+    /// Returns the total number of non-comment rule lines across `lists`.
+    pub fn add_filter_lists<'a, I>(&mut self, lists: I) -> Result<usize, ShieldsError>
+    where
+        I: IntoIterator<Item = &'a str>,
+    {
         let mut filter_set = self.filter_set.clone();
-        filter_set.add_filter_list(rules.to_owned(), ParseOptions::default());
+        let mut count = 0;
+        for rules in lists {
+            filter_set.add_filter_list(rules.to_owned(), ParseOptions::default());
+            count += count_rule_lines(rules);
+        }
         let engine = Engine::new_with_filter_set(filter_set.clone());
         self.engine = engine;
         self.filter_set = filter_set;
-        Ok(count_rule_lines(rules))
+        Ok(count)
     }
 
     /// Checks a network request.
@@ -225,8 +342,12 @@ impl Shields {
             return Ok(ShieldDecision::default());
         }
         let result = self.engine.check_network_request(&request);
+        let blocked = result.should_block();
+        if blocked {
+            self.record_blocked();
+        }
         Ok(ShieldDecision {
-            blocked: result.should_block(),
+            blocked,
             matched_rule: result.filter.and_then(|info| info.raw_line),
             important: result.important,
             redirect: result.redirect,
@@ -253,6 +374,51 @@ impl Shields {
         }
     }
 
+    /// Returns CSS for the hide selectors of `page_url`, ready to inject into
+    /// the page (see [`cosmetic_css`]).
+    pub fn cosmetic_css(&self, page_url: &str) -> String {
+        cosmetic_css(&self.cosmetic_resources(page_url))
+    }
+
+    /// Counts one blocked network request in [`Shields::stats`].
+    pub fn record_blocked(&self) {
+        self.blocked_requests.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Counts `count` cosmetic hide selectors in [`Shields::stats`].
+    pub fn record_cosmetic_hides(&self, count: u64) {
+        if count > 0 {
+            self.cosmetic_hides.fetch_add(count, Ordering::Relaxed);
+        }
+    }
+
+    /// Snapshot of the cumulative activity counters.
+    pub fn stats(&self) -> ShieldStats {
+        ShieldStats {
+            blocked_requests: self.blocked_requests.load(Ordering::Relaxed),
+            cosmetic_hides: self.cosmetic_hides.load(Ordering::Relaxed),
+        }
+    }
+
+    /// Overwrites both activity counters (used when swapping in a rebuilt engine).
+    pub(crate) fn restore_stats(&self, stats: ShieldStats) {
+        self.blocked_requests
+            .store(stats.blocked_requests, Ordering::Relaxed);
+        self.cosmetic_hides
+            .store(stats.cosmetic_hides, Ordering::Relaxed);
+    }
+
+    /// Resets both activity counters to zero.
+    pub fn reset_stats(&self) {
+        self.blocked_requests.store(0, Ordering::Relaxed);
+        self.cosmetic_hides.store(0, Ordering::Relaxed);
+    }
+
+    /// Replaces the in-memory per-site policy (used when loading `policy.json`).
+    pub fn set_policy(&mut self, policy: ShieldsPolicy) {
+        self.policy = policy;
+    }
+
     /// Sets the shield level for a host (hostname or full URL).
     pub fn set_level(&mut self, host: &str, level: ShieldLevel) {
         self.policy.set_level(host, level);
@@ -274,7 +440,7 @@ impl Shields {
     }
 }
 
-fn count_rule_lines(rules: &str) -> usize {
+pub(crate) fn count_rule_lines(rules: &str) -> usize {
     rules
         .lines()
         .map(str::trim)

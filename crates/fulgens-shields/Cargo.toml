@@ -10,4 +10,7 @@ adblock = { version = "0.14.0", default-features = false, features = ["embedded-
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+# Pinned to 3.3.x: it is the last ureq 3 line whose `rustls` feature uses the ring
+# provider. ureq >= 3.4 pulls aws-lc-rs, which needs CMake/NASM for windows-gnu.
+ureq = { version = "~3.3", default-features = false, features = ["rustls", "gzip"] }
 url = { workspace = true }

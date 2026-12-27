@@ -45,28 +45,217 @@
         </svg>
         <input class="omnibox-input" id="omnibox" type="text" placeholder="Search or enter address" aria-label="Search or enter address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
       </form>
-      <button type="button" class="icon-button theme-button" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
-        <svg class="theme-icon theme-icon-dark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-        </svg>
-        <svg class="theme-icon theme-icon-light" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <circle cx="12" cy="12" r="4"></circle>
-          <line x1="12" y1="2" x2="12" y2="4"></line>
-          <line x1="12" y1="20" x2="12" y2="22"></line>
-          <line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line>
-          <line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line>
-          <line x1="2" y1="12" x2="4" y2="12"></line>
-          <line x1="20" y1="12" x2="22" y2="12"></line>
-          <line x1="4.93" y1="19.07" x2="6.34" y2="17.66"></line>
-          <line x1="17.66" y1="6.34" x2="19.07" y2="4.93"></line>
-        </svg>
-        <svg class="theme-icon theme-icon-amoled" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <circle cx="12" cy="12" r="9"></circle>
-          <path class="theme-half" d="M12 3a9 9 0 0 0 0 18z"></path>
-        </svg>
-      </button>
+      <div class="toolbar-actions">
+        <button type="button" class="icon-button theme-button" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+          <svg class="theme-icon theme-icon-dark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <svg class="theme-icon theme-icon-light" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4"></circle>
+            <line x1="12" y1="2" x2="12" y2="4"></line>
+            <line x1="12" y1="20" x2="12" y2="22"></line>
+            <line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line>
+            <line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line>
+            <line x1="2" y1="12" x2="4" y2="12"></line>
+            <line x1="20" y1="12" x2="22" y2="12"></line>
+            <line x1="4.93" y1="19.07" x2="6.34" y2="17.66"></line>
+            <line x1="17.66" y1="6.34" x2="19.07" y2="4.93"></line>
+          </svg>
+          <svg class="theme-icon theme-icon-amoled" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path class="theme-half" d="M12 3a9 9 0 0 0 0 18z"></path>
+          </svg>
+        </button>
+        <button type="button" class="icon-button" id="shields-button" aria-label="Shields" title="Shields" aria-controls="panel-shields" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+        </button>
+        <button type="button" class="icon-button" id="downloads-button" aria-label="Downloads" title="Downloads" aria-controls="panel-downloads" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        </button>
+        <button type="button" class="icon-button" id="library-button" aria-label="Bookmarks and history" title="Bookmarks and history" aria-controls="panel-library" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </button>
+        <button type="button" class="icon-button" id="menu-button" aria-label="Menu and settings" title="Menu and settings" aria-controls="panel-settings" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <line x1="4" y1="6" x2="20" y2="6"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="18" x2="20" y2="18"></line>
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
+
+  <section class="panel" id="panel-shields" role="region" aria-labelledby="shields-title" tabindex="-1" hidden>
+    <div class="panel-inner">
+      <div class="panel-head">
+        <h2 class="panel-title" id="shields-title" data-i18n="shields_title">Shields</h2>
+        <button type="button" class="icon-button panel-close" data-close-panel aria-label="Close panel" title="Close panel" data-i18n-label="panel_close">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="card">
+        <div class="shields-site">
+          <span class="shields-site-label" data-i18n="shields_site">Site</span>
+          <strong class="shields-host" id="shields-host">&mdash;</strong>
+        </div>
+        <p class="notice" id="shields-nosite" data-i18n="shields_no_site" hidden>Open a website to manage shields for this site.</p>
+        <dl class="stats">
+          <div class="stat">
+            <dt data-i18n="shields_level">Level</dt>
+            <dd id="shields-level-value">Standard</dd>
+          </div>
+          <div class="stat">
+            <dt data-i18n="shields_blocked">Blocked</dt>
+            <dd id="shields-blocked">&mdash;</dd>
+          </div>
+          <div class="stat">
+            <dt data-i18n="shields_lists">Filter lists</dt>
+            <dd id="shields-lists">&mdash;</dd>
+          </div>
+          <div class="stat">
+            <dt data-i18n="shields_updated">Last updated</dt>
+            <dd id="shields-updated">Never</dd>
+          </div>
+        </dl>
+        <div class="field">
+          <span class="field-label" id="shields-level-label" data-i18n="shields_level_setting">Shield level</span>
+          <div class="segmented" id="shields-levels" role="group" aria-labelledby="shields-level-label">
+            <button type="button" class="seg-btn" data-shield-level="off" aria-pressed="false" data-i18n="shields_level_off">Off</button>
+            <button type="button" class="seg-btn" data-shield-level="relaxed" aria-pressed="false" data-i18n="shields_level_relaxed">Relaxed</button>
+            <button type="button" class="seg-btn" data-shield-level="standard" aria-pressed="false" data-i18n="shields_level_standard">Standard</button>
+            <button type="button" class="seg-btn" data-shield-level="strict" aria-pressed="false" data-i18n="shields_level_strict">Strict</button>
+          </div>
+          <p class="hint" id="shields-level-desc"></p>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="shields-refresh" data-i18n="shields_refresh">Refresh lists</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-downloads" role="region" aria-labelledby="downloads-title" tabindex="-1" hidden>
+    <div class="panel-inner">
+      <div class="panel-head">
+        <h2 class="panel-title" id="downloads-title" data-i18n="downloads_title">Downloads</h2>
+        <div class="panel-head-actions">
+          <button type="button" class="btn" id="downloads-open-folder" data-i18n="downloads_open_folder">Open folder</button>
+          <button type="button" class="icon-button panel-close" data-close-panel aria-label="Close panel" title="Close panel" data-i18n-label="panel_close">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <form class="download-add" id="download-add-form" novalidate>
+        <input class="text-input" id="download-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Paste a download URL" aria-label="Paste a download URL" data-i18n-placeholder="downloads_add_placeholder" data-i18n-label="downloads_add_placeholder">
+        <button type="submit" class="btn btn-primary" id="download-add-button" data-i18n="downloads_add">Add</button>
+      </form>
+      <div class="list" id="downloads-list"></div>
+      <p class="panel-empty" id="downloads-empty" data-i18n="downloads_empty" hidden>No downloads yet. Paste a link above to start one.</p>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-library" role="region" aria-labelledby="library-title" tabindex="-1" hidden>
+    <div class="panel-inner">
+      <div class="panel-head">
+        <h2 class="panel-title" id="library-title" data-i18n="library_title">Library</h2>
+        <button type="button" class="icon-button panel-close" data-close-panel aria-label="Close panel" title="Close panel" data-i18n-label="panel_close">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="segmented library-tabs" id="library-tabs" role="tablist" aria-labelledby="library-title">
+        <button type="button" class="seg-btn" id="library-tab-bookmarks" role="tab" aria-selected="true" aria-controls="library-bookmarks-panel" data-library-tab="bookmarks" data-i18n="library_bookmarks">Bookmarks</button>
+        <button type="button" class="seg-btn" id="library-tab-history" role="tab" aria-selected="false" aria-controls="library-history-panel" tabindex="-1" data-library-tab="history" data-i18n="library_history">History</button>
+      </div>
+      <div class="lib-panel" id="library-bookmarks-panel" role="tabpanel" aria-labelledby="library-tab-bookmarks">
+        <div class="current-page">
+          <div class="item-main">
+            <span class="current-label" data-i18n="library_current">Current page</span>
+            <div class="item-title" id="library-current-title">No active page</div>
+            <div class="item-sub" id="library-current-url" hidden></div>
+          </div>
+          <button type="button" class="btn" id="bookmark-toggle" aria-pressed="false">Bookmark this page</button>
+        </div>
+        <div class="list" id="bookmarks-list"></div>
+        <p class="panel-empty" id="bookmarks-empty" data-i18n="library_bookmarks_empty" hidden>No bookmarks yet.</p>
+      </div>
+      <div class="lib-panel" id="library-history-panel" role="tabpanel" aria-labelledby="library-tab-history" hidden>
+        <div class="lib-toolbar">
+          <button type="button" class="btn" id="history-clear" data-i18n="library_clear_history">Clear history</button>
+        </div>
+        <div class="list" id="history-list"></div>
+        <p class="panel-empty" id="history-empty" data-i18n="library_history_empty" hidden>No history yet.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-settings" role="region" aria-labelledby="settings-title" tabindex="-1" hidden>
+    <div class="panel-inner">
+      <div class="panel-head">
+        <h2 class="panel-title" id="settings-title" data-i18n="settings_title">Settings</h2>
+        <button type="button" class="icon-button panel-close" data-close-panel aria-label="Close panel" title="Close panel" data-i18n-label="panel_close">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <section class="card settings-section" aria-labelledby="settings-appearance-title">
+        <h3 id="settings-appearance-title" data-i18n="settings_appearance">Appearance</h3>
+        <div class="segmented" id="settings-theme" role="group" aria-labelledby="settings-appearance-title">
+          <button type="button" class="seg-btn" data-theme="dark" aria-pressed="false" data-i18n="settings_theme_dark">Dark</button>
+          <button type="button" class="seg-btn" data-theme="light" aria-pressed="false" data-i18n="settings_theme_light">Light</button>
+          <button type="button" class="seg-btn" data-theme="amoled" aria-pressed="false" data-i18n="settings_theme_amoled">AMOLED</button>
+        </div>
+      </section>
+      <section class="card settings-section" aria-labelledby="settings-page-title">
+        <h3 id="settings-page-title" data-i18n="settings_page_actions">Page actions</h3>
+        <div class="btn-row">
+          <button type="button" class="btn" data-zoom="out" data-needs-tab data-i18n="settings_zoom_out">Zoom out</button>
+          <button type="button" class="btn" data-zoom="reset" data-needs-tab data-i18n="settings_zoom_reset">Reset zoom</button>
+          <button type="button" class="btn" data-zoom="in" data-needs-tab data-i18n="settings_zoom_in">Zoom in</button>
+          <button type="button" class="btn" data-settings-action="print" data-needs-tab data-i18n="settings_print">Print</button>
+          <button type="button" class="btn" data-settings-action="devtools" data-needs-tab data-i18n="settings_devtools">Developer tools</button>
+        </div>
+      </section>
+      <section class="card settings-section" aria-labelledby="settings-tab-title">
+        <h3 id="settings-tab-title" data-i18n="settings_tab_actions">Tab actions</h3>
+        <div class="btn-row">
+          <button type="button" class="btn" data-settings-action="sleep_tab" data-needs-tab data-i18n="settings_sleep_tab">Sleep this tab</button>
+          <button type="button" class="btn" data-settings-action="close_tab" data-needs-tab data-i18n="settings_close_tab">Close this tab</button>
+        </div>
+      </section>
+      <section class="card settings-section" aria-labelledby="settings-privacy-title">
+        <h3 id="settings-privacy-title" data-i18n="settings_privacy">Privacy</h3>
+        <div class="btn-row">
+          <button type="button" class="btn btn-danger" id="clear-data" data-settings-action="clear_data">Clear browsing data</button>
+        </div>
+        <p class="hint" data-i18n="settings_clear_note">Clears cache, cookies, and site storage.</p>
+      </section>
+      <footer class="settings-footer">
+        <span data-i18n="app_name">Fulgens</span>
+        <span class="settings-version" id="settings-version" hidden></span>
+      </footer>
+    </div>
+  </section>
+
   <template id="tab-template">
     <div class="tab" role="none">
       <button type="button" class="tab-main" role="tab" aria-selected="false" tabindex="-1">

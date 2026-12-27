@@ -6,15 +6,22 @@
 )]
 
 use std::borrow::Cow;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 
 use fulgens_core::config::Config;
 use fulgens_core::i18n::{I18n, Locale};
 use fulgens_core::paths;
 use fulgens_core::theme::{ThemeName, ThemeTokens};
+use fulgens_download::{DownloadEngine, DownloadRequest, DownloadSnapshot, DownloadStatus};
+use fulgens_shields::{ShieldLevel, ShieldsRuntime};
 use serde::{Deserialize, Serialize};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -40,6 +47,13 @@ const MIN_HEIGHT: f64 = 480.0;
 
 const SESSION_MAX_TABS: usize = 20;
 const MAX_URL_LEN: usize = 8192;
+/// Maximum number of bookmarks or history entries persisted in `library.json`.
+const LIBRARY_MAX_ENTRIES: usize = 200;
+const ZOOM_MIN: f64 = 0.5;
+const ZOOM_MAX: f64 = 3.0;
+const ZOOM_STEP: f64 = 0.1;
+/// How often the background ticker asks the shell to push download progress.
+const DOWNLOAD_TICK: Duration = Duration::from_millis(600);
 
 const CSP: &str = "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'";
 
@@ -52,8 +66,9 @@ const START_JS: &str = include_str!("chrome/start.js");
 const APP_ICON_PNG: &[u8] = include_bytes!("../assets/fulgens-256.png");
 const LOGO_PNG: &[u8] = include_bytes!("../assets/fulgens-128.png");
 
-/// Every Fluent key shipped in `locales/*/main.txt`.
-const I18N_KEYS: [&str; 11] = [
+/// Every Fluent key shipped in `locales/*/main.txt`. The chrome snapshot
+/// exposes the same keys with `-` replaced by `_`.
+const I18N_KEYS: [&str; 81] = [
     "app-name",
     "tab-new",
     "tab-close",
@@ -65,6 +80,76 @@ const I18N_KEYS: [&str; 11] = [
     "theme-toggle",
     "start-tagline",
     "start-hint",
+    "toolbar-shields",
+    "toolbar-downloads",
+    "toolbar-library",
+    "toolbar-menu",
+    "shields-title",
+    "panel-close",
+    "shields-site",
+    "shields-no-site",
+    "shields-level",
+    "shields-blocked",
+    "shields-lists",
+    "shields-updated",
+    "shields-level-setting",
+    "shields-level-off",
+    "shields-level-relaxed",
+    "shields-level-standard",
+    "shields-level-strict",
+    "shields-level-off-desc",
+    "shields-level-relaxed-desc",
+    "shields-level-standard-desc",
+    "shields-level-strict-desc",
+    "shields-refresh",
+    "shields-never",
+    "downloads-title",
+    "downloads-open-folder",
+    "downloads-add-placeholder",
+    "downloads-add",
+    "downloads-empty",
+    "downloads-untitled",
+    "downloads-progress",
+    "downloads-state-queued",
+    "downloads-state-running",
+    "downloads-state-paused",
+    "downloads-state-completed",
+    "downloads-state-failed",
+    "downloads-state-canceled",
+    "downloads-pause",
+    "downloads-resume",
+    "downloads-cancel",
+    "downloads-remove",
+    "library-title",
+    "library-bookmarks",
+    "library-history",
+    "library-current",
+    "library-bookmarks-empty",
+    "library-clear-history",
+    "library-history-empty",
+    "library-no-page",
+    "library-bookmarked",
+    "library-bookmark-page",
+    "library-open",
+    "library-remove",
+    "settings-title",
+    "settings-appearance",
+    "settings-theme-dark",
+    "settings-theme-light",
+    "settings-theme-amoled",
+    "settings-page-actions",
+    "settings-zoom-out",
+    "settings-zoom-reset",
+    "settings-zoom-in",
+    "settings-print",
+    "settings-devtools",
+    "settings-tab-actions",
+    "settings-sleep-tab",
+    "settings-close-tab",
+    "settings-privacy",
+    "settings-clear-note",
+    "settings-clear-data",
+    "settings-clear-confirm",
 ];
 
 fn main() {
@@ -299,33 +384,26 @@ struct ServeState {
     locale: Locale,
 }
 
-#[derive(Clone, Serialize)]
-struct Strings {
-    app_name: String,
-    tab_new: String,
-    tab_close: String,
-    untitled: String,
-    omnibox_placeholder: String,
-    toolbar_back: String,
-    toolbar_forward: String,
-    toolbar_reload: String,
-    theme_toggle: String,
-}
+/// Localized chrome strings keyed by Fluent key with `-` replaced by `_`.
+#[derive(Clone, Debug, Serialize)]
+#[serde(transparent)]
+struct Strings(BTreeMap<String, String>);
 
 impl Strings {
     fn new(locale: Locale) -> Self {
         let i18n = I18n::new(locale);
-        Self {
-            app_name: i18n.t("app-name"),
-            tab_new: i18n.t("tab-new"),
-            tab_close: i18n.t("tab-close"),
-            untitled: i18n.t("untitled"),
-            omnibox_placeholder: i18n.t("omnibox-placeholder"),
-            toolbar_back: i18n.t("toolbar-back"),
-            toolbar_forward: i18n.t("toolbar-forward"),
-            toolbar_reload: i18n.t("toolbar-reload"),
-            theme_toggle: i18n.t("theme-toggle"),
+        let mut map = BTreeMap::new();
+        for key in I18N_KEYS {
+            map.insert(key.replace('-', "_"), i18n.t(key));
         }
+        Self(map)
+    }
+
+    fn untitled(&self) -> &str {
+        self.0
+            .get("untitled")
+            .map(String::as_str)
+            .unwrap_or("Untitled")
     }
 }
 
@@ -549,6 +627,268 @@ fn write_session_file(path: &Path, session: &SessionFile) -> io::Result<()> {
 }
 
 // ---------------------------------------------------------------------------
+// Library, download, and panel helpers
+// ---------------------------------------------------------------------------
+
+/// A saved bookmark or history entry.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct LinkEntry {
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    title: String,
+}
+
+/// On-disk shape of `<data>/library.json`.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct LibraryFile {
+    #[serde(default)]
+    bookmarks: Vec<LinkEntry>,
+    #[serde(default)]
+    history: Vec<LinkEntry>,
+}
+
+/// Which overlay panel the chrome WebView shows; `None` is the regular bar layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Panel {
+    #[default]
+    None,
+    Shields,
+    Downloads,
+    Library,
+    Settings,
+}
+
+/// Shields state exposed to the chrome UI.
+#[derive(Serialize)]
+struct ShieldsView {
+    host: String,
+    level: ShieldLevel,
+    blocked: u64,
+    lists: usize,
+    updated: Option<u64>,
+}
+
+/// Download entry exposed to the chrome UI.
+#[derive(Serialize)]
+struct DownloadView {
+    id: String,
+    file_name: String,
+    url: String,
+    state: &'static str,
+    downloaded: u64,
+    total: Option<u64>,
+    bytes_per_sec: u64,
+    error: String,
+}
+
+impl DownloadView {
+    fn from_snapshot(snapshot: &DownloadSnapshot) -> Self {
+        Self {
+            id: snapshot.id.clone(),
+            file_name: snapshot.file_name.clone(),
+            url: snapshot.url.clone(),
+            state: download_state_label(snapshot.state),
+            downloaded: snapshot.downloaded,
+            total: snapshot.total,
+            bytes_per_sec: snapshot.bytes_per_sec,
+            error: snapshot.error.clone().unwrap_or_default(),
+        }
+    }
+}
+
+/// Maps the engine's lifecycle states onto the six UI states.
+fn download_state_label(state: DownloadStatus) -> &'static str {
+    match state {
+        DownloadStatus::Queued => "queued",
+        DownloadStatus::Probing | DownloadStatus::Downloading => "running",
+        DownloadStatus::Paused => "paused",
+        DownloadStatus::Completed => "completed",
+        DownloadStatus::Failed => "failed",
+    }
+}
+
+fn is_web_url(url: &str) -> bool {
+    if url.is_empty() || url.len() > MAX_URL_LEN {
+        return false;
+    }
+    match Url::parse(url) {
+        Ok(parsed) => matches!(parsed.scheme(), "http" | "https") && parsed.host().is_some(),
+        Err(_) => false,
+    }
+}
+
+fn web_host(url: &str) -> Option<String> {
+    let parsed = Url::parse(url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    parsed.host_str().map(|host| host.to_ascii_lowercase())
+}
+
+/// Only explicit http(s) URLs are accepted from the downloads panel.
+fn parse_download_url(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() || trimmed.len() > MAX_URL_LEN {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return None;
+    }
+    let parsed = Url::parse(trimmed).ok()?;
+    is_web_url(parsed.as_str()).then(|| parsed.to_string())
+}
+
+fn clean_links(entries: Vec<LinkEntry>, limit: usize) -> Vec<LinkEntry> {
+    let mut seen = HashSet::new();
+    let mut cleaned = Vec::new();
+    for mut entry in entries {
+        entry.url = entry.url.trim().to_owned();
+        entry.title = entry.title.trim().to_owned();
+        if !is_restorable_url(&entry.url) || !seen.insert(entry.url.clone()) {
+            continue;
+        }
+        cleaned.push(entry);
+        if cleaned.len() >= limit {
+            break;
+        }
+    }
+    cleaned
+}
+
+fn load_library_file(path: &Path) -> LibraryFile {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return LibraryFile::default(),
+        Err(err) => {
+            eprintln!(
+                "fulgens: failed to read library {}: {err}; starting empty",
+                path.display()
+            );
+            return LibraryFile::default();
+        }
+    };
+    let library: LibraryFile = match serde_json::from_slice(&bytes) {
+        Ok(library) => library,
+        Err(err) => {
+            eprintln!(
+                "fulgens: ignoring invalid library {}: {err}",
+                path.display()
+            );
+            return LibraryFile::default();
+        }
+    };
+    LibraryFile {
+        bookmarks: clean_links(library.bookmarks, LIBRARY_MAX_ENTRIES),
+        history: clean_links(library.history, LIBRARY_MAX_ENTRIES),
+    }
+}
+
+fn write_library_file(path: &Path, library: &LibraryFile) -> io::Result<()> {
+    if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        fs::create_dir_all(dir)?;
+    }
+    let bytes = serde_json::to_vec(library).map_err(io::Error::other)?;
+    let tmp_path = path.with_extension("json.tmp");
+    fs::write(&tmp_path, &bytes)?;
+    if let Err(err) = replace_file(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+    Ok(())
+}
+
+/// Records a page visit, moving an existing entry to the front. Returns whether
+/// anything changed.
+fn push_history_entry(history: &mut Vec<LinkEntry>, url: &str, title: &str) -> bool {
+    if !is_web_url(url) {
+        return false;
+    }
+    let title = title.trim();
+    if let Some(front) = history.first()
+        && front.url == url
+        && (title.is_empty() || front.title == title)
+    {
+        return false;
+    }
+    let mut entry = match history.iter().position(|entry| entry.url == url) {
+        Some(index) => history.remove(index),
+        None => LinkEntry {
+            url: url.to_owned(),
+            title: String::new(),
+        },
+    };
+    if !title.is_empty() {
+        entry.title = title.to_owned();
+    }
+    history.insert(0, entry);
+    history.truncate(LIBRARY_MAX_ENTRIES);
+    true
+}
+
+/// Adds or removes a bookmark. `fallback_title` is used when the caller sends
+/// an empty title. Returns whether the list changed.
+fn toggle_bookmark_entry(
+    bookmarks: &mut Vec<LinkEntry>,
+    url: &str,
+    title: &str,
+    fallback_title: &str,
+) -> bool {
+    let url = url.trim();
+    if !is_web_url(url) {
+        return false;
+    }
+    if let Some(index) = bookmarks.iter().position(|entry| entry.url == url) {
+        bookmarks.remove(index);
+        return true;
+    }
+    let title = title.trim();
+    let title = if title.is_empty() {
+        fallback_title.trim()
+    } else {
+        title
+    };
+    bookmarks.insert(
+        0,
+        LinkEntry {
+            url: url.to_owned(),
+            title: title.to_owned(),
+        },
+    );
+    bookmarks.truncate(LIBRARY_MAX_ENTRIES);
+    true
+}
+
+fn remove_bookmark_entry(bookmarks: &mut Vec<LinkEntry>, url: &str) -> bool {
+    let before = bookmarks.len();
+    bookmarks.retain(|entry| entry.url != url);
+    bookmarks.len() != before
+}
+
+/// Propagates a freshly reported page title to matching bookmarks/history rows.
+fn apply_library_title(
+    bookmarks: &mut [LinkEntry],
+    history: &mut [LinkEntry],
+    url: &str,
+    title: &str,
+) -> bool {
+    let title = title.trim();
+    if title.is_empty() || !is_web_url(url) {
+        return false;
+    }
+    let mut changed = false;
+    for entry in bookmarks.iter_mut().chain(history.iter_mut()) {
+        if entry.url == url && entry.title != title {
+            entry.title = title.to_owned();
+            changed = true;
+        }
+    }
+    changed
+}
+
+// ---------------------------------------------------------------------------
 // Events, tabs, and the app state
 // ---------------------------------------------------------------------------
 
@@ -567,6 +907,10 @@ enum UserEvent {
         event: PageLoadEvent,
         url: String,
     },
+    /// Fired periodically by the background thread while a download is active.
+    DownloadsTick,
+    /// Sent by the shields refresh worker with the rebuilt runtime.
+    ShieldsRefreshed(Box<ShieldsRuntime>),
 }
 
 #[derive(Debug, Deserialize)]
@@ -581,6 +925,21 @@ enum ChromeCommand {
     Forward,
     Reload,
     CycleTheme,
+    SetPanel { panel: Panel },
+    SetShieldLevel { host: String, level: ShieldLevel },
+    RefreshShields,
+    DownloadAdd { url: String },
+    OpenDownloadsDir,
+    DownloadAction { id: String, action: String },
+    SetTheme { theme: String },
+    Zoom { action: String },
+    Print,
+    Devtools,
+    SleepTab,
+    ClearData,
+    ToggleBookmark { url: String, title: String },
+    RemoveBookmark { url: String },
+    ClearHistory,
 }
 
 struct Tab {
@@ -589,6 +948,7 @@ struct Tab {
     title: String,
     url: String,
     loading: bool,
+    zoom: f64,
     webview: WebView,
 }
 
@@ -609,6 +969,12 @@ struct Snapshot<'a> {
     active_id: Option<u64>,
     theme: ThemeName,
     strings: &'a Strings,
+    panel: Panel,
+    shields: ShieldsView,
+    downloads: Vec<DownloadView>,
+    bookmarks: &'a [LinkEntry],
+    history: &'a [LinkEntry],
+    version: &'static str,
 }
 
 struct App {
@@ -622,6 +988,18 @@ struct App {
     config: Config,
     config_path: PathBuf,
     session_path: PathBuf,
+    library_path: PathBuf,
+    bookmarks: Vec<LinkEntry>,
+    history: Vec<LinkEntry>,
+    panel: Panel,
+    shields: ShieldsRuntime,
+    refreshing_shields: bool,
+    data_dir: PathBuf,
+    downloads: DownloadEngine,
+    downloads_dir: PathBuf,
+    /// Ids the user dismissed from the downloads panel; the engine keeps them.
+    removed_downloads: HashSet<String>,
+    tick_active: Arc<AtomicBool>,
     server: Arc<Mutex<ServeState>>,
     proxy: EventLoopProxy<UserEvent>,
 }
@@ -719,6 +1097,30 @@ impl App {
     ) -> Result<Self, wry::Error> {
         let theme = config.appearance.theme;
         let chrome = build_chrome(&window, proxy.clone(), Arc::clone(&server))?;
+        let data_dir = paths::data_dir();
+        let session_path = data_dir.join("session.json");
+        let library_path = data_dir.join("library.json");
+        let library = load_library_file(&library_path);
+        let downloads_dir = data_dir.join("downloads");
+        let downloads = DownloadEngine::new(data_dir.join("turbo-dl"));
+        let shields = ShieldsRuntime::new(data_dir.clone());
+        let needs_refresh = shields.stats().lists_cached == 0;
+        let tick_active = Arc::new(AtomicBool::new(false));
+        {
+            let proxy = proxy.clone();
+            let tick_active = Arc::clone(&tick_active);
+            thread::spawn(move || {
+                loop {
+                    thread::sleep(DOWNLOAD_TICK);
+                    if !tick_active.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    if proxy.send_event(UserEvent::DownloadsTick).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
         let mut app = Self {
             window,
             chrome,
@@ -729,13 +1131,27 @@ impl App {
             strings,
             config,
             config_path,
-            session_path: paths::data_dir().join("session.json"),
+            session_path,
+            library_path,
+            bookmarks: library.bookmarks,
+            history: library.history,
+            panel: Panel::None,
+            shields,
+            refreshing_shields: false,
+            data_dir,
+            downloads,
+            downloads_dir,
+            removed_downloads: HashSet::new(),
+            tick_active,
             server,
             proxy,
         };
         app.relayout();
         let (urls, active_index) = load_session(&app.session_path);
         app.restore_tabs(&urls, active_index)?;
+        if needs_refresh {
+            app.refresh_shields();
+        }
         Ok(app)
     }
 
@@ -773,16 +1189,40 @@ impl App {
         let Some((width, height)) = window_logical_size(&self.window) else {
             return;
         };
-        if let Err(err) = self.chrome.set_bounds(chrome_rect(width)) {
+        let chrome_bounds = if self.panel == Panel::None {
+            chrome_rect(width)
+        } else {
+            Rect {
+                position: LogicalPosition::new(0.0, 0.0).into(),
+                size: WryLogicalSize::new(width, height).into(),
+            }
+        };
+        if let Err(err) = self.chrome.set_bounds(chrome_bounds) {
             eprintln!("fulgens: failed to resize the chrome WebView: {err}");
         }
-        if height <= CHROME_HEIGHT {
+        self.sync_tab_visibility(width, height);
+    }
+
+    /// Shows only the active tab, and only while no overlay panel covers it.
+    fn sync_tab_visibility(&self, width: f64, height: f64) {
+        let Some(active_id) = self.active else {
             return;
-        }
-        if let Some(tab) = self.active_tab()
-            && let Err(err) = tab.webview.set_bounds(content_rect(width, height))
-        {
-            eprintln!("fulgens: failed to resize tab {}: {err}", tab.id);
+        };
+        for tab in &self.tabs {
+            let selected = tab.id == active_id;
+            let visible = selected && self.panel == Panel::None;
+            if let Err(err) = tab.webview.set_visible(visible) {
+                eprintln!(
+                    "fulgens: failed to toggle visibility of tab {}: {err}",
+                    tab.id
+                );
+            }
+            if selected
+                && height > CHROME_HEIGHT
+                && let Err(err) = tab.webview.set_bounds(content_rect(width, height))
+            {
+                eprintln!("fulgens: failed to resize tab {}: {err}", tab.id);
+            }
         }
     }
 
@@ -791,17 +1231,9 @@ impl App {
             return;
         }
         self.active = Some(id);
-        for tab in &self.tabs {
-            let visible = tab.id == id;
-            if let Err(err) = tab.webview.set_visible(visible) {
-                eprintln!(
-                    "fulgens: failed to toggle visibility of tab {}: {err}",
-                    tab.id
-                );
-            }
-        }
         self.relayout();
-        if let Some(tab) = self.active_tab()
+        if self.panel == Panel::None
+            && let Some(tab) = self.active_tab()
             && let Err(err) = tab.webview.focus()
         {
             eprintln!("fulgens: failed to focus tab {}: {err}", tab.id);
@@ -828,6 +1260,7 @@ impl App {
             title: String::new(),
             url: url.to_owned(),
             loading: true,
+            zoom: 1.0,
             webview,
         });
         Ok(id)
@@ -835,6 +1268,7 @@ impl App {
 
     fn open_new_tab(&mut self) -> Result<(), wry::Error> {
         let id = self.create_tab(START_URL, false)?;
+        self.panel = Panel::None;
         self.activate(id);
         // Hand focus back to the chrome so the start page's omnibox takes input right away.
         if let Err(err) = self.chrome.focus() {
@@ -886,13 +1320,16 @@ impl App {
             eprintln!("fulgens: failed to navigate tab {} to {url}: {err}", tab.id);
             return;
         }
-        tab.url = url;
+        tab.url = url.clone();
         tab.loading = true;
         if let Err(err) = tab.webview.focus() {
             eprintln!("fulgens: failed to focus tab {}: {err}", tab.id);
         }
-        self.push_snapshot();
+        self.panel = Panel::None;
+        self.relayout();
+        self.record_history(&url, "");
         self.save_session();
+        self.push_snapshot();
     }
 
     fn webview_command(&self, name: &str, action: fn(&WebView) -> Result<(), wry::Error>) {
@@ -904,12 +1341,7 @@ impl App {
         }
     }
 
-    fn cycle_theme(&mut self) {
-        let next = match self.theme {
-            ThemeName::Dark => ThemeName::Light,
-            ThemeName::Light => ThemeName::Amoled,
-            ThemeName::Amoled => ThemeName::Dark,
-        };
+    fn apply_theme(&mut self, next: ThemeName) {
         self.theme = next;
         self.config.appearance.theme = next;
         {
@@ -928,6 +1360,293 @@ impl App {
         self.push_snapshot();
     }
 
+    fn cycle_theme(&mut self) {
+        let next = match self.theme {
+            ThemeName::Dark => ThemeName::Light,
+            ThemeName::Light => ThemeName::Amoled,
+            ThemeName::Amoled => ThemeName::Dark,
+        };
+        self.apply_theme(next);
+    }
+
+    fn set_theme(&mut self, theme: &str) {
+        let next = match theme.to_ascii_lowercase().as_str() {
+            "dark" => ThemeName::Dark,
+            "light" => ThemeName::Light,
+            "amoled" => ThemeName::Amoled,
+            _ => return,
+        };
+        self.apply_theme(next);
+    }
+
+    fn set_panel(&mut self, panel: Panel) {
+        self.panel = panel;
+        self.relayout();
+        if panel == Panel::None
+            && let Some(tab) = self.active_tab()
+            && let Err(err) = tab.webview.focus()
+        {
+            eprintln!("fulgens: failed to focus tab {}: {err}", tab.id);
+        }
+        self.push_snapshot();
+    }
+
+    fn zoom(&mut self, action: &str) {
+        let Some(active_id) = self.active else {
+            return;
+        };
+        let Some(tab) = self.tab_mut(active_id) else {
+            return;
+        };
+        let step = |value: f64| (value * 10.0).round() / 10.0;
+        let factor = match action {
+            "in" => step(tab.zoom + ZOOM_STEP).clamp(ZOOM_MIN, ZOOM_MAX),
+            "out" => step(tab.zoom - ZOOM_STEP).clamp(ZOOM_MIN, ZOOM_MAX),
+            "reset" => 1.0,
+            _ => return,
+        };
+        if let Err(err) = tab.webview.zoom(factor) {
+            eprintln!("fulgens: failed to zoom tab {}: {err}", tab.id);
+            return;
+        }
+        tab.zoom = factor;
+    }
+
+    fn open_devtools(&self) {
+        if let Some(tab) = self.active_tab() {
+            tab.webview.open_devtools();
+        }
+    }
+
+    fn sleep_tab(&mut self) {
+        let Some(active_id) = self.active else {
+            return;
+        };
+        let Some(tab) = self.tab_mut(active_id) else {
+            return;
+        };
+        if let Err(err) = tab.webview.load_url(&to_wry_url(START_URL)) {
+            eprintln!("fulgens: failed to put tab {} to sleep: {err}", tab.id);
+            return;
+        }
+        tab.url = START_URL.to_owned();
+        tab.title = String::new();
+        tab.loading = false;
+        tab.zoom = 1.0;
+        if let Err(err) = tab.webview.zoom(1.0) {
+            eprintln!("fulgens: failed to reset zoom for tab {}: {err}", tab.id);
+        }
+        self.save_session();
+        self.push_snapshot();
+    }
+
+    fn clear_data(&mut self) {
+        for tab in &self.tabs {
+            if let Err(err) = tab.webview.clear_all_browsing_data() {
+                eprintln!(
+                    "fulgens: failed to clear browsing data for tab {}: {err}",
+                    tab.id
+                );
+            }
+        }
+        self.push_snapshot();
+    }
+
+    fn shields_view(&self) -> ShieldsView {
+        let host = self
+            .active_tab()
+            .and_then(|tab| web_host(&tab.url))
+            .unwrap_or_default();
+        let stats = self.shields.stats();
+        let level = if host.is_empty() {
+            ShieldLevel::Standard
+        } else {
+            self.shields.site_level(&host)
+        };
+        ShieldsView {
+            host,
+            level,
+            blocked: stats.blocked_requests,
+            lists: stats.lists_enabled,
+            updated: stats.last_updated,
+        }
+    }
+
+    fn set_shield_level(&mut self, host: &str, level: ShieldLevel) {
+        let host = host.trim().to_ascii_lowercase();
+        if host.is_empty() {
+            return;
+        }
+        match self.shields.set_site_level(&host, level) {
+            Ok(()) => self.push_snapshot(),
+            Err(err) => eprintln!("fulgens: failed to set shield level for {host}: {err}"),
+        }
+    }
+
+    fn refresh_shields(&mut self) {
+        if self.refreshing_shields {
+            return;
+        }
+        self.refreshing_shields = true;
+        let data_dir = self.data_dir.clone();
+        let proxy = self.proxy.clone();
+        thread::spawn(move || {
+            let mut worker = ShieldsRuntime::new(data_dir);
+            let _ = worker.refresh();
+            let _ = proxy.send_event(UserEvent::ShieldsRefreshed(Box::new(worker)));
+        });
+    }
+
+    fn download_views(&self) -> Vec<DownloadView> {
+        self.downloads
+            .snapshots()
+            .into_iter()
+            .filter(|snapshot| !self.removed_downloads.contains(&snapshot.id))
+            .map(|snapshot| DownloadView::from_snapshot(&snapshot))
+            .collect()
+    }
+
+    /// Flips the ticker flag: only queued or running downloads need progress pushes.
+    fn refresh_download_tick(&self) {
+        let mut active = false;
+        for snapshot in self.downloads.snapshots() {
+            if self.removed_downloads.contains(&snapshot.id) {
+                continue;
+            }
+            if matches!(
+                snapshot.state,
+                DownloadStatus::Queued | DownloadStatus::Probing | DownloadStatus::Downloading
+            ) {
+                active = true;
+                break;
+            }
+        }
+        self.tick_active.store(active, Ordering::Relaxed);
+    }
+
+    fn download_add(&mut self, url: &str) {
+        let Some(url) = parse_download_url(url) else {
+            eprintln!("fulgens: ignoring download URL without an explicit http(s) scheme");
+            return;
+        };
+        if let Err(err) = fs::create_dir_all(&self.downloads_dir) {
+            eprintln!(
+                "fulgens: failed to create downloads directory {}: {err}",
+                self.downloads_dir.display()
+            );
+            return;
+        }
+        match self
+            .downloads
+            .enqueue(DownloadRequest::new(url, self.downloads_dir.clone()))
+        {
+            Ok(id) => {
+                self.removed_downloads.remove(&id);
+                self.refresh_download_tick();
+                self.push_snapshot();
+            }
+            Err(err) => eprintln!("fulgens: failed to enqueue download: {err}"),
+        }
+    }
+
+    fn download_action(&mut self, id: &str, action: &str) {
+        let id = id.trim();
+        if id.is_empty() {
+            return;
+        }
+        match action {
+            "pause" => {
+                self.downloads.pause(id);
+            }
+            "resume" => {
+                self.downloads.resume(id);
+            }
+            "cancel" => {
+                // Canceling removes the task from the engine's snapshots.
+                self.downloads.cancel(id);
+                self.removed_downloads.remove(id);
+            }
+            "remove" => {
+                self.removed_downloads.insert(id.to_owned());
+            }
+            _ => return,
+        }
+        self.refresh_download_tick();
+        self.push_snapshot();
+    }
+
+    fn open_downloads_dir(&self) {
+        let dir = &self.downloads_dir;
+        if let Err(err) = fs::create_dir_all(dir) {
+            eprintln!(
+                "fulgens: failed to create downloads directory {}: {err}",
+                dir.display()
+            );
+            return;
+        }
+        let spawned = if cfg!(target_os = "windows") {
+            Command::new("explorer").arg(dir).spawn()
+        } else if cfg!(target_os = "macos") {
+            Command::new("open").arg(dir).spawn()
+        } else {
+            Command::new("xdg-open").arg(dir).spawn()
+        };
+        if let Err(err) = spawned {
+            eprintln!(
+                "fulgens: failed to open downloads directory {}: {err}",
+                dir.display()
+            );
+        }
+    }
+
+    fn persist_library(&self) {
+        let library = LibraryFile {
+            bookmarks: self.bookmarks.clone(),
+            history: self.history.clone(),
+        };
+        if let Err(err) = write_library_file(&self.library_path, &library) {
+            eprintln!(
+                "fulgens: failed to save library to {}: {err}",
+                self.library_path.display()
+            );
+        }
+    }
+
+    fn record_history(&mut self, url: &str, title: &str) {
+        if push_history_entry(&mut self.history, url, title) {
+            self.persist_library();
+        }
+    }
+
+    fn toggle_bookmark(&mut self, url: &str, title: &str) {
+        let fallback = self
+            .active_tab()
+            .filter(|tab| tab.url == url.trim())
+            .map(|tab| tab.title.clone())
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| self.strings.untitled().to_owned());
+        if toggle_bookmark_entry(&mut self.bookmarks, url, title, &fallback) {
+            self.persist_library();
+            self.push_snapshot();
+        }
+    }
+
+    fn remove_bookmark(&mut self, url: &str) {
+        if remove_bookmark_entry(&mut self.bookmarks, url.trim()) {
+            self.persist_library();
+            self.push_snapshot();
+        }
+    }
+
+    fn clear_history(&mut self) {
+        if self.history.is_empty() {
+            return;
+        }
+        self.history.clear();
+        self.persist_library();
+        self.push_snapshot();
+    }
+
     fn snapshot(&self) -> Snapshot<'_> {
         let tabs = self
             .tabs
@@ -935,7 +1654,7 @@ impl App {
             .map(|tab| TabSnapshot {
                 id: tab.id,
                 title: if tab.title.is_empty() {
-                    self.strings.untitled.clone()
+                    self.strings.untitled().to_owned()
                 } else {
                     tab.title.clone()
                 },
@@ -951,6 +1670,12 @@ impl App {
             active_id: self.active,
             theme: self.theme,
             strings: &self.strings,
+            panel: self.panel,
+            shields: self.shields_view(),
+            downloads: self.download_views(),
+            bookmarks: &self.bookmarks,
+            history: &self.history,
+            version: env!("CARGO_PKG_VERSION"),
         }
     }
 
@@ -1002,24 +1727,31 @@ impl App {
             UserEvent::TabNav { id, url } => {
                 let changed = match self.tab_mut(id) {
                     Some(tab) if !url.is_empty() => {
-                        tab.url = url;
+                        tab.url = url.clone();
                         true
                     }
                     _ => false,
                 };
                 if changed {
+                    self.record_history(&url, "");
                     self.push_snapshot();
                 }
             }
             UserEvent::TabTitle { id, title } => {
                 let title = title.trim();
-                let changed = match self.tab_mut(id) {
-                    Some(tab) if tab.title != title => {
-                        tab.title = title.to_owned();
-                        true
-                    }
-                    _ => false,
+                let Some(tab) = self.tab_mut(id) else {
+                    return;
                 };
+                let changed = tab.title != title;
+                if changed {
+                    tab.title = title.to_owned();
+                }
+                let url = tab.url.clone();
+                if !title.is_empty()
+                    && apply_library_title(&mut self.bookmarks, &mut self.history, &url, title)
+                {
+                    self.persist_library();
+                }
                 if changed {
                     self.push_snapshot();
                 }
@@ -1028,7 +1760,7 @@ impl App {
                 let updated = match self.tab_mut(id) {
                     Some(tab) => {
                         if !url.is_empty() {
-                            tab.url = url;
+                            tab.url = url.clone();
                         }
                         tab.loading = matches!(event, PageLoadEvent::Started);
                         true
@@ -1036,8 +1768,24 @@ impl App {
                     None => false,
                 };
                 if updated {
+                    if !url.is_empty() {
+                        self.record_history(&url, "");
+                    }
                     self.push_snapshot();
                 }
+            }
+            UserEvent::DownloadsTick => {
+                self.refresh_download_tick();
+                self.push_snapshot();
+            }
+            UserEvent::ShieldsRefreshed(worker) => {
+                self.shields = *worker;
+                // Site levels may have changed while the worker was fetching.
+                if let Err(err) = self.shields.reload_policy() {
+                    eprintln!("fulgens: failed to reload the shield policy: {err}");
+                }
+                self.refreshing_shields = false;
+                self.push_snapshot();
             }
         }
     }
@@ -1068,6 +1816,21 @@ impl App {
             ChromeCommand::Forward => self.webview_command("forward", WebView::go_forward),
             ChromeCommand::Reload => self.webview_command("reload", WebView::reload),
             ChromeCommand::CycleTheme => self.cycle_theme(),
+            ChromeCommand::SetPanel { panel } => self.set_panel(panel),
+            ChromeCommand::SetShieldLevel { host, level } => self.set_shield_level(&host, level),
+            ChromeCommand::RefreshShields => self.refresh_shields(),
+            ChromeCommand::DownloadAdd { url } => self.download_add(&url),
+            ChromeCommand::OpenDownloadsDir => self.open_downloads_dir(),
+            ChromeCommand::DownloadAction { id, action } => self.download_action(&id, &action),
+            ChromeCommand::SetTheme { theme } => self.set_theme(&theme),
+            ChromeCommand::Zoom { action } => self.zoom(&action),
+            ChromeCommand::Print => self.webview_command("print", WebView::print),
+            ChromeCommand::Devtools => self.open_devtools(),
+            ChromeCommand::SleepTab => self.sleep_tab(),
+            ChromeCommand::ClearData => self.clear_data(),
+            ChromeCommand::ToggleBookmark { url, title } => self.toggle_bookmark(&url, &title),
+            ChromeCommand::RemoveBookmark { url } => self.remove_bookmark(&url),
+            ChromeCommand::ClearHistory => self.clear_history(),
         }
     }
 }
@@ -1345,19 +2108,14 @@ mod tests {
 
             let strings = serde_json::to_value(Strings::new(locale)).expect("serialize strings");
             let strings = strings.as_object().expect("strings object");
-            assert_eq!(strings.len(), 9);
-            for key in [
-                "app_name",
-                "tab_new",
-                "tab_close",
-                "untitled",
-                "omnibox_placeholder",
-                "toolbar_back",
-                "toolbar_forward",
-                "toolbar_reload",
-                "theme_toggle",
-            ] {
-                assert!(strings.contains_key(key), "{key}");
+            assert_eq!(strings.len(), I18N_KEYS.len());
+            for key in I18N_KEYS {
+                let snake = key.replace('-', "_");
+                assert_eq!(
+                    strings.get(&snake).and_then(|value| value.as_str()),
+                    map.get(key).and_then(|value| value.as_str()),
+                    "{snake}"
+                );
             }
         }
 
@@ -1502,5 +2260,208 @@ mod tests {
         assert!(START_TEMPLATE.contains("href=\"theme.css\""));
         assert!(START_TEMPLATE.contains("src=\"start.js\""));
         assert!(START_TEMPLATE.contains("src=\"fulgens-128.png\""));
+    }
+
+    #[test]
+    fn download_urls_require_an_explicit_http_scheme() {
+        assert_eq!(
+            parse_download_url(" https://example.com/file.zip ").as_deref(),
+            Some("https://example.com/file.zip")
+        );
+        assert_eq!(
+            parse_download_url("HTTP://example.com/a").as_deref(),
+            Some("http://example.com/a")
+        );
+        assert_eq!(parse_download_url("example.com/file.zip"), None);
+        assert_eq!(parse_download_url("ftp://example.com/file.zip"), None);
+        assert_eq!(parse_download_url("file:///etc/passwd"), None);
+        assert_eq!(parse_download_url("https://"), None);
+        assert_eq!(parse_download_url("    "), None);
+        let too_long = format!("https://example.com/{}", "a".repeat(MAX_URL_LEN));
+        assert_eq!(parse_download_url(&too_long), None);
+    }
+
+    #[test]
+    fn download_states_map_to_the_ui_vocabulary() {
+        assert_eq!(download_state_label(DownloadStatus::Queued), "queued");
+        assert_eq!(download_state_label(DownloadStatus::Probing), "running");
+        assert_eq!(download_state_label(DownloadStatus::Downloading), "running");
+        assert_eq!(download_state_label(DownloadStatus::Paused), "paused");
+        assert_eq!(download_state_label(DownloadStatus::Completed), "completed");
+        assert_eq!(download_state_label(DownloadStatus::Failed), "failed");
+    }
+
+    #[test]
+    fn history_push_dedupes_moves_to_front_and_caps() {
+        let mut history = Vec::new();
+        assert!(push_history_entry(&mut history, "https://a.test/", "A"));
+        assert!(push_history_entry(&mut history, "https://b.test/", "B"));
+        assert_eq!(history[0].url, "https://b.test/");
+        // Revisiting moves the existing entry to the front and keeps its title.
+        assert!(push_history_entry(&mut history, "https://a.test/", ""));
+        assert_eq!(history[0].url, "https://a.test/");
+        assert_eq!(history[0].title, "A");
+        assert_eq!(history.len(), 2);
+        // Repeating the same front entry without a new title is a no-op.
+        assert!(!push_history_entry(&mut history, "https://a.test/", ""));
+        assert!(!push_history_entry(&mut history, "https://a.test/", "A"));
+        // A new title updates the front entry in place.
+        assert!(push_history_entry(&mut history, "https://a.test/", "A2"));
+        assert_eq!(history[0].title, "A2");
+        // Internal pages and blank URLs never enter history.
+        assert!(!push_history_entry(
+            &mut history,
+            "fulgens://localhost/start.html",
+            "x"
+        ));
+        assert!(!push_history_entry(&mut history, "about:blank", "x"));
+        assert!(!push_history_entry(&mut history, "", "x"));
+        let mut capped = Vec::new();
+        for index in 0..300 {
+            push_history_entry(&mut capped, &format!("https://example.test/{index}"), "");
+        }
+        assert_eq!(capped.len(), LIBRARY_MAX_ENTRIES);
+        assert_eq!(capped[0].url, "https://example.test/299");
+    }
+
+    #[test]
+    fn bookmarks_toggle_remove_and_keep_titles_in_sync() {
+        let mut bookmarks = Vec::new();
+        assert!(toggle_bookmark_entry(
+            &mut bookmarks,
+            "https://a.test/",
+            "A",
+            "Untitled"
+        ));
+        assert_eq!(bookmarks.len(), 1);
+        assert_eq!(bookmarks[0].title, "A");
+        // An empty title falls back to the caller-provided title.
+        assert!(toggle_bookmark_entry(
+            &mut bookmarks,
+            "https://b.test/",
+            "",
+            "Untitled"
+        ));
+        assert_eq!(bookmarks[0].url, "https://b.test/");
+        assert_eq!(bookmarks[0].title, "Untitled");
+        // Toggling an existing URL removes it; non-web URLs are ignored.
+        assert!(toggle_bookmark_entry(
+            &mut bookmarks,
+            "https://b.test/",
+            "B",
+            "Untitled"
+        ));
+        assert_eq!(bookmarks.len(), 1);
+        assert!(!toggle_bookmark_entry(
+            &mut bookmarks,
+            "javascript:alert(1)",
+            "x",
+            "Untitled"
+        ));
+        // Removing a missing bookmark changes nothing.
+        assert!(!remove_bookmark_entry(
+            &mut bookmarks,
+            "https://missing.test/"
+        ));
+        assert!(remove_bookmark_entry(&mut bookmarks, "https://a.test/"));
+        assert!(bookmarks.is_empty());
+        // Late page titles propagate to matching bookmark and history rows.
+        let mut history = vec![LinkEntry {
+            url: "https://a.test/".to_owned(),
+            title: String::new(),
+        }];
+        assert!(toggle_bookmark_entry(
+            &mut bookmarks,
+            "https://a.test/",
+            "",
+            "Untitled"
+        ));
+        assert!(apply_library_title(
+            &mut bookmarks,
+            &mut history,
+            "https://a.test/",
+            " Title "
+        ));
+        assert_eq!(bookmarks[0].title, "Title");
+        assert_eq!(history[0].title, "Title");
+        assert!(!apply_library_title(
+            &mut bookmarks,
+            &mut history,
+            "https://a.test/",
+            "Title"
+        ));
+        assert!(!apply_library_title(
+            &mut bookmarks,
+            &mut history,
+            "https://a.test/",
+            ""
+        ));
+    }
+
+    #[test]
+    fn library_file_roundtrips_and_drops_invalid_entries() {
+        let dir = unique_temp_dir("library");
+        let path = dir.join("library.json");
+        let file = LibraryFile {
+            bookmarks: vec![
+                LinkEntry {
+                    url: " https://a.test/ ".to_owned(),
+                    title: " A ".to_owned(),
+                },
+                LinkEntry {
+                    url: "https://a.test/".to_owned(),
+                    title: "dup".to_owned(),
+                },
+                LinkEntry {
+                    url: "file:///etc/passwd".to_owned(),
+                    title: "bad".to_owned(),
+                },
+            ],
+            history: vec![
+                LinkEntry {
+                    url: "https://b.test/".to_owned(),
+                    title: String::new(),
+                },
+                LinkEntry {
+                    url: String::new(),
+                    title: "empty".to_owned(),
+                },
+            ],
+        };
+        write_library_file(&path, &file).expect("write library");
+        assert!(!path.with_extension("json.tmp").exists());
+        let loaded = load_library_file(&path);
+        assert_eq!(loaded.bookmarks.len(), 1);
+        assert_eq!(loaded.bookmarks[0].url, "https://a.test/");
+        assert_eq!(loaded.bookmarks[0].title, "A");
+        assert_eq!(loaded.history.len(), 1);
+        assert_eq!(loaded.history[0].url, "https://b.test/");
+        // Missing or corrupt files yield an empty library instead of failing.
+        assert!(
+            load_library_file(&dir.join("missing.json"))
+                .bookmarks
+                .is_empty()
+        );
+        fs::write(&path, b"{not json").expect("write corrupt library");
+        let corrupt = load_library_file(&path);
+        assert!(corrupt.bookmarks.is_empty());
+        assert!(corrupt.history.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn web_host_extracts_lowercase_host_for_web_urls_only() {
+        assert_eq!(
+            web_host("https://Example.COM/path?q=1").as_deref(),
+            Some("example.com")
+        );
+        assert_eq!(
+            web_host("http://sub.example.com:8080/").as_deref(),
+            Some("sub.example.com")
+        );
+        assert_eq!(web_host("fulgens://localhost/start.html"), None);
+        assert_eq!(web_host("about:blank"), None);
+        assert_eq!(web_host("file:///tmp/x"), None);
+        assert_eq!(web_host("not a url"), None);
     }
 }

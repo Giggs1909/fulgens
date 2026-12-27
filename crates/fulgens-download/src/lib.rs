@@ -1,8 +1,64 @@
 //! TurboDL core for Fulgens: segmented download planning, crash-safe journal,
-//! filename sanitization, and SHA-256 verification.
+//! filename sanitization, SHA-256 verification, and the blocking HTTP(S)
+//! download engine ([`DownloadEngine`]).
 //!
-//! This crate is pure logic today (no network runtime). The HTTP Range worker
-//! pool, probe, and queue build on top of these primitives.
+//! # Engine quick start
+//!
+//! [`DownloadEngine`] is `Send + Sync + Clone` (cheap `Arc` handle) and runs
+//! blocking [ureq] workers on background threads. The caller provides a state
+//! directory (for example `<data>/downloads/dl/`); every task persists a
+//! journal + metadata there so an interrupted app can list downloads on
+//! restart (interrupted tasks come back as `paused`).
+//!
+//! ```no_run
+//! use std::time::Duration;
+//! use fulgens_download::{DownloadEngine, DownloadRequest, DownloadStatus};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let engine = DownloadEngine::new("C:/data/downloads/dl");
+//!
+//! // Enqueue: url + destination dir + optional filename + optional sha256.
+//! let id = engine.enqueue(
+//!     DownloadRequest::new("https://example.com/big.iso", "C:/Users/me/Downloads")
+//!         .with_file_name("big.iso")
+//!         .with_sha256("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+//!         .with_connections(8),
+//! )?;
+//!
+//! // Poll snapshots from the UI (serializable to JSON for the shell).
+//! loop {
+//!     let snapshot = engine.snapshot(&id).expect("task exists");
+//!     println!("{} / {:?} bytes", snapshot.downloaded, snapshot.total);
+//!     match snapshot.state {
+//!         DownloadStatus::Completed => break,
+//!         DownloadStatus::Failed => break,
+//!         _ => std::thread::sleep(Duration::from_millis(250)),
+//!     }
+//! }
+//!
+//! // Pause / resume / cancel are id-keyed and safe to call at any time.
+//! engine.pause(&id);
+//! engine.resume(&id);
+//! engine.cancel(&id);
+//! engine.set_speed_limit(2 * 1024 * 1024); // global, bytes/sec, 0 = unlimited
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! Queueing: at most [`MAX_ACTIVE_DOWNLOADS`] (3) tasks transfer at once; the
+//! rest stay `queued`. Retries use exponential backoff on HTTP 429, 5xx and
+//! transport errors, honoring `Retry-After` (delta-seconds) up to
+//! [`RetryPolicy::max_retry_after`].
+//!
+//! Storage layout:
+//! - `<state_dir>/<id>.json` — [`DownloadJournal`] (segments, validators, status)
+//! - `<state_dir>/<id>.meta.json` — pinned filename, connections, expected hash, error
+//! - `<dest_dir>/<file_name>.<id>.part` — preallocated data file while active
+//!
+//! The finished file is renamed atomically from the `.part` file, gets a
+//! ` (n)` suffix when a file with the same name already exists, is verified
+//! against the expected SHA-256 when one was supplied, and receives a Windows
+//! `Zone.Identifier` (ZoneId=3) alternate data stream on a best-effort basis.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -56,6 +112,10 @@ pub enum DownloadError {
         #[source]
         source: serde_json::Error,
     },
+    /// The download request was rejected before queueing (bad URL, empty
+    /// destination directory, malformed SHA-256, ...).
+    #[error("invalid download request: {0}")]
+    InvalidRequest(String),
 }
 
 /// One byte range of a download.
@@ -333,6 +393,15 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 pub fn verify_sha256(bytes: &[u8], expected_hex: &str) -> bool {
     expected_hex.trim().eq_ignore_ascii_case(&sha256_hex(bytes))
 }
+
+mod engine;
+pub use engine::{
+    DEFAULT_RETRIES, DownloadEngine, DownloadRequest, DownloadSnapshot, EngineConfig,
+    MAX_ACTIVE_DOWNLOADS, RetryPolicy,
+};
+
+#[cfg(test)]
+mod engine_tests;
 
 #[cfg(test)]
 mod tests {

@@ -5,10 +5,31 @@
   Shields di semua OS &middot; TurboDL &middot; UI magnetik yang tenang &middot; 5 OS.</p>
 </div>
 
-> **Status: PLAN (pre-code, greenfield).** Fulgens dirancang dan dibangun **dari nol** sebagai proyek
-> Rust baru; repo ini adalah benihnya: master plan, arsitektur, spesifikasi fitur, riset sumber, dan
-> aset brand. Tidak ada basis kode lama yang dilanjutkan, di-fork, atau diimpor &mdash; seluruh kode
-> ditulis dari awal di repo baru `Giggs1909/fulgens`.
+> **Status: alpha (`v0.3.0-alpha.1`).** Fulgens dibangun **dari nol** sebagai proyek Rust baru di repo
+> `Giggs1909/fulgens` &mdash; tidak ada basis kode lama yang di-fork atau diimpor. Shell desktop, Shields
+> runtime, TurboDL download engine, dan panel chrome sudah jalan; lihat [Status](#status-v030-alpha1).
+
+## Status v0.3.0-alpha.1
+
+| Area | Kondisi |
+| --- | --- |
+| **Shell desktop** (`tao` + `wry`) | Jalan: 1 window, chrome WebView + 1 child WebView per tab, restore sesi (`session.json`), omnibox (URL / pencarian DuckDuckGo), tab baru/tutup/pindah, back/forward/reload, tema Dark/Light/AMOLED tersimpan di config |
+| **Chrome UI** | Toolbar + 4 panel: **Shields**, **Downloads**, **Library** (bookmarks + history di `library.json`), **Settings** (tema, zoom 50&ndash;300%, print, DevTools, tidurkan tab, tutup tab, hapus data penjelajahan) |
+| **Shields runtime** (`fulgens-shields`) | EasyList + EasyPrivacy dari cache/refresh HTTP di background, policy per-situs Off/Relaxed/Standard/Strict (`shields/policy.json`), statistik blocked/lists/updated di panel. **Belum**: intersep request jaringan di WebView (WebView2 `WebResourceRequested` / WKWebView rule list) dan injeksi cosmetic &mdash; panel baru menampilkan runtime + level; keputusan `check_request`/`cosmetic_css` sudah ada di crate |
+| **TurboDL** (`fulgens-download`) | `DownloadEngine` multi-koneksi + Range + resume + retry + journal di `<data>/turbo-dl`, target `<data>/downloads`; panel Downloads: tambah URL http(s), pause/resume/cancel, remove (UI-only, engine belum punya API hapus), buka folder, progres via ticker 600 ms |
+| **i18n** | Fluent 81 key, locale `en` + `id`, di-serve lewat `fulgens://localhost/i18n.json` dan snapshot chrome |
+| **Distribusi** | Build GNU Windows (`x86_64-pc-windows-gnu`) butuh `WebView2Loader.dll` di samping `fulgens.exe` (disertakan di ZIP release). Signing/notarization dan paket mobile belum ada |
+
+**Build & jalan (Windows, toolchain GNU):**
+
+```powershell
+cargo +stable-x86_64-pc-windows-gnu test --workspace
+cargo +stable-x86_64-pc-windows-gnu build --release --workspace
+# salin WebView2Loader.dll (x64) ke folder yang sama dengan fulgens.exe, lalu:
+.\target\release\fulgens.exe
+```
+
+Detail perubahan per rilis ada di [CHANGELOG.md](CHANGELOG.md).
 
 ## Kenapa Fulgens?
 
