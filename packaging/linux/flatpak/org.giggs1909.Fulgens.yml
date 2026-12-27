@@ -42,5 +42,5 @@ modules:
     sources:
       - type: git
         url: https://github.com/Giggs1909/fulgens.git
-        tag: v0.3.0-alpha.3
+        tag: v0.3.0-alpha.5
       - cargo-sources.json

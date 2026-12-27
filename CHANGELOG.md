@@ -45,8 +45,16 @@ Vertical tabs dan split view masuk ke shell desktop, plus 2 switch Settings dan 
 
 - Sejak commit `7ff4743`, release workflow menerbitkan GitHub Release sebagai rilis normal (bukan prerelease)
   agar tampil di sidebar repo; label alpha/beta tetap di tag dan judul.
-- CI dan release workflow untuk `v0.3.0-alpha.5` belum dijalankan saat entri ini ditulis; belum ada run atau
-  aset rilis alpha.5 yang diklaim di sini.
+- **CI (`.github/workflows/ci.yml`)**: hijau di Ubuntu, Windows, dan macOS untuk commit `7972e20` &mdash; run
+  `52071603812` (branch `main`) dan run `52071607496` (tag `v0.3.0-alpha.5`).
+- **Release (`.github/workflows/release.yml`)**: run `52071607489` sukses dan otomatis menerbitkan rilis
+  `v0.3.0-alpha.5` sebagai rilis normal (`prerelease=false`) dengan 10 aset hasil build CI: ZIP Windows x64
+  (`fulgens-0.3.0-alpha.5-windows-x64.zip`, sha256
+  `59aab5f515c110aaf14c64173a52284db28be1d903074332993a603ddf83dc96`), DMG macOS universal, tar.gz + `.deb`
+  Linux, SBOM CycloneDX, `SHA256SUMS`, dan file `.sha256` pendamping.
+- **Winget**: manifest di `packaging/windows/winget/` dipatok ke `0.3.0-alpha.5`; `InstallerSha256` diisi dari
+  aset `fulgens-0.3.0-alpha.5-windows-x64.zip.sha256`
+  (`59aab5f515c110aaf14c64173a52284db28be1d903074332993a603ddf83dc96`). Belum disubmit ke winget-pkgs.
 
 ### Known gaps
 
@@ -55,7 +63,7 @@ Vertical tabs dan split view masuk ke shell desktop, plus 2 switch Settings dan 
 - Companion split view bersifat posisional: tab berikutnya dalam urutan `App::tabs` (termasuk tab live/sleeping),
   bukan pilihan per-tab; panel overlay menyembunyikan kedua pane.
 - Masih belum: tab groups/workspaces, screenshot, history SQLite FTS, auto-update bertanda tangan (Ed25519),
-  signing/notarization, aplikasi Android/iOS, rilis winget resmi (manifest masih dipatok ke `v0.3.0-alpha.4`
+  signing/notarization, aplikasi Android/iOS, rilis winget resmi (manifest masih dipatok ke `v0.3.0-alpha.5`
   dan belum disubmit ke winget-pkgs); artefak macOS/Linux belum pernah dijalankan langsung di mesinnya.
 - Intersep jaringan masih Windows/WebView2 saja; injeksi cosmetic berjalan setelah load (`PageLoadEvent::Finished`);
   `$redirect`/`$removeparam` belum diterapkan; `DownloadEngine` belum punya API hapus task.

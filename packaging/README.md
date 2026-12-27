@@ -3,15 +3,15 @@
 Everything needed to build, package and release Fulgens desktop builds. Versions in
 the build scripts are read from `Cargo.toml`; static manifests in this folder
 (winget, Inno Setup, MSIX, Info.plist, Flatpak) carry the release version
-(winget at `0.3.0-alpha.4`; Inno Setup, MSIX, Info.plist and Flatpak template still
-at `0.3.0-alpha.3`) and must be bumped together with `Cargo.toml`.
+(`0.3.0-alpha.5`; MSIX `Identity` stays numeric `0.3.0.0` and `CFBundleVersion` stays
+`0.3.0`) and must be bumped together with `Cargo.toml`.
 
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
 | `.github/workflows/ci.yml` | Push/PR CI on Ubuntu, Windows and macOS: `cargo fmt --check`, `clippy -D warnings`, `test`, release build. |
-| `.github/workflows/release.yml` | Tag `v*` / manual dispatch: builds Windows zip, macOS universal DMG, Linux tar.gz + deb, best-effort CycloneDX SBOM, `SHA256SUMS`, GitHub Release (prerelease auto-flagged for `-alpha`/`-beta`/`-rc`). |
+| `.github/workflows/release.yml` | Tag `v*` / manual dispatch: builds Windows zip, macOS universal DMG, Linux tar.gz + deb, best-effort CycloneDX SBOM, `SHA256SUMS`, GitHub Release (published as a normal release, `prerelease=false`; alpha/beta label stays in tag and title). |
 | `packaging/windows/package.py` | Stages Windows release folder, writes flat forward-slash zip and `.sha256`. Finds `WebView2Loader.dll` in the cargo registry or via `--dll` / `WEBVIEW2_LOADER_DLL`. |
 | `packaging/windows/install.ps1` | Per-user installer (no admin): copies files to `%LOCALAPPDATA%\Programs\Fulgens`, Start Menu + optional Desktop shortcut, HKCU uninstall entry. |
 | `packaging/windows/uninstall.ps1` | Removes shortcuts, HKCU uninstall entry and install dir; keeps `%APPDATA%\Fulgens` unless `-RemoveData`. |
@@ -76,7 +76,7 @@ Only runs in GitHub Actions (not executable on this host):
 
 ## Placeholders and manual steps
 
-- **winget**: the three manifests in `packaging/windows/winget/` are pinned to `0.3.0-alpha.4` with `InstallerSha256` from the released `fulgens-0.3.0-alpha.4-windows-x64.zip.sha256` asset (`a21e00d9…`); not yet submitted to winget-pkgs. Before each submission, bump the three manifests and refresh the hash from the new `.sha256` asset.
+- **winget**: the three manifests in `packaging/windows/winget/` are pinned to `0.3.0-alpha.5` with `InstallerSha256` from the released `fulgens-0.3.0-alpha.5-windows-x64.zip.sha256` asset (`59aab5f5…`); not yet submitted to winget-pkgs. Before each submission, bump the three manifests and refresh the hash from the new `.sha256` asset.
 - **MSIX**: replace `Publisher="CN=Giggs1909"` with the Partner Center publisher CN and generate `Assets\*.png` scale logos from `assets/fulgens-512.png`.
 - **Inno Setup**: compile with ISCC 6 locally/elsewhere after staging `dist\`; not compiled in CI.
 - **Flatpak**: generate `packaging/linux/flatpak/cargo-sources.json` from `Cargo.lock` (e.g. `flatpak-cargo-generator.py`) before `flatpak-builder`; template not yet built anywhere.
