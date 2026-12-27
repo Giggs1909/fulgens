@@ -111,3 +111,7 @@ find-prev = Previous match
 find-close = Close find bar
 downloads-copy-url = Copy URL
 omnibox-suggestions = Suggestions
+settings-https-only = HTTPS-only mode
+settings-https-only-desc = Upgrade http:// navigations to https://
+reader-mode = Reader mode
+palette-action-reader = Toggle reader mode

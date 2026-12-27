@@ -41,6 +41,7 @@
   var forwardButton = byId("forward");
   var reloadButton = byId("reload");
   var themeButton = byId("theme-toggle");
+  var readerButton = byId("reader-button");
   var themeLink = byId("theme-css");
   var omniboxForm = byId("omnibox-form");
   var omnibox = byId("omnibox");
@@ -106,6 +107,7 @@
   var themeButtons = Array.prototype.slice.call(document.querySelectorAll("#settings-theme [data-theme]"));
   var settingsNeedsTab = Array.prototype.slice.call(document.querySelectorAll("#panel-settings [data-needs-tab]"));
   var settingsVersion = byId("settings-version");
+  var httpsOnlyToggle = byId("https-only-toggle");
   var clearDataButton = byId("clear-data");
   var clearConfirmTimer = null;
 
@@ -149,6 +151,7 @@
     focusOmniboxOnUpdate: false,
     focusActiveOnUpdate: false,
     panel: "none",
+    httpsOnly: true,
     libraryTab: "bookmarks",
     downloads: [],
     bookmarks: [],
@@ -840,6 +843,7 @@
   forwardButton.addEventListener("click", function () { send({ cmd: "forward" }); });
   reloadButton.addEventListener("click", function () { send({ cmd: "reload" }); });
   themeButton.addEventListener("click", function () { send({ cmd: "cycle_theme" }); });
+  readerButton.addEventListener("click", function () { send({ cmd: "reader_mode" }); });
   tabsEl.addEventListener("keydown", handleTabListKeydown);
 
   shieldsButton.addEventListener("click", function () { requestPanel("shields"); });
@@ -1234,6 +1238,7 @@
     settingsNeedsTab.forEach(function (button) {
       button.disabled = !hasTab;
     });
+    httpsOnlyToggle.checked = state.httpsOnly !== false;
     var version = state.snapshot.version;
     var text = typeof version === "string" || typeof version === "number" ? String(version).trim() : "";
     settingsVersion.textContent = text;
@@ -1412,6 +1417,12 @@
     });
   });
 
+  httpsOnlyToggle.addEventListener("change", function () {
+    var enabled = httpsOnlyToggle.checked === true;
+    state.httpsOnly = enabled;
+    send({ cmd: "set_https_only", enabled: enabled });
+  });
+
   panelSections.settings.addEventListener("click", function (event) {
     var target = event.target instanceof Element ? event.target : null;
     if (!target) return;
@@ -1522,6 +1533,7 @@
       { key: "sleep_tab", label: t("palette_action_sleep_tab", "Sleep this tab"), run: function () { if (state.activeId !== null) send({ cmd: "sleep_tab" }); } },
       { key: "find", label: t("palette_action_find", "Find in page"), run: function (returnFocus) { openFindBar(returnFocus); } },
       { key: "bookmark", label: t("palette_action_bookmark", "Bookmark this page"), run: function () { bookmarkActivePage(); } },
+      { key: "reader", label: t("palette_action_reader", "Toggle reader mode"), run: function () { send({ cmd: "reader_mode" }); } },
       { key: "shields", label: t("palette_action_shields", "Open Shields"), run: function () { send({ cmd: "set_panel", panel: "shields" }); } },
       { key: "downloads", label: t("palette_action_downloads", "Open Downloads"), run: function () { send({ cmd: "set_panel", panel: "downloads" }); } },
       { key: "library", label: t("palette_action_library", "Open Library"), run: function () { send({ cmd: "set_panel", panel: "library" }); } },
@@ -1865,6 +1877,7 @@
   function update(snapshot) {
     if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.tabs)) return;
     state.snapshot = snapshot;
+    state.httpsOnly = snapshot.https_only !== false;
     state.downloads = normalizeDownloads(snapshot.downloads);
     state.bookmarks = normalizeLinks(snapshot.bookmarks);
     state.history = normalizeLinks(snapshot.history);

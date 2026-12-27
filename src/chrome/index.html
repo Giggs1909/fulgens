@@ -47,6 +47,12 @@
         <div class="omnibox-suggestions" id="omnibox-suggestions" role="listbox" aria-label="Suggestions" data-i18n-label="omnibox_suggestions" hidden></div>
       </form>
       <div class="toolbar-actions">
+        <button type="button" class="icon-button" id="reader-button" aria-label="Reader mode" title="Reader mode" data-i18n-label="reader_mode">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+          </svg>
+        </button>
         <button type="button" class="icon-button theme-button" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
           <svg class="theme-icon theme-icon-dark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
@@ -277,6 +283,13 @@
       </section>
       <section class="card settings-section" aria-labelledby="settings-privacy-title">
         <h3 id="settings-privacy-title" data-i18n="settings_privacy">Privacy</h3>
+        <label class="setting-row" for="https-only-toggle">
+          <span class="setting-copy">
+            <span class="setting-label" id="settings-https-only-label" data-i18n="settings_https_only">HTTPS-only mode</span>
+            <span class="setting-desc" id="settings-https-only-desc" data-i18n="settings_https_only_desc">Upgrade http:// navigations to https://</span>
+          </span>
+          <input class="switch-input" id="https-only-toggle" type="checkbox" role="switch" aria-labelledby="settings-https-only-label" aria-describedby="settings-https-only-desc">
+        </label>
         <div class="btn-row">
           <button type="button" class="btn btn-danger" id="clear-data" data-settings-action="clear_data">Clear browsing data</button>
         </div>

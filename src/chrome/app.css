@@ -885,6 +885,74 @@ html[data-theme="amoled"] .theme-icon-amoled {
   font-weight: 650;
 }
 
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  cursor: default;
+}
+
+.setting-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.setting-label {
+  font-weight: 550;
+}
+
+.setting-desc {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.switch-input {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-2);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: default;
+  transition: background-color var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out;
+}
+
+.switch-input::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform var(--motion-fast) ease-out, background-color var(--motion-fast) ease-out;
+}
+
+.switch-input:checked {
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--border-subtle));
+  background: color-mix(in srgb, var(--accent) 60%, var(--surface-2));
+}
+
+.switch-input:checked::before {
+  background: #fff;
+  transform: translateX(20px);
+}
+
+.switch-input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text-1) 26%, var(--border-subtle));
+}
+
 .settings-footer {
   display: flex;
   align-items: center;

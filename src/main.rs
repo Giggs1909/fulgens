@@ -72,7 +72,7 @@ const LOGO_PNG: &[u8] = include_bytes!("../assets/fulgens-128.png");
 
 /// Every Fluent key shipped in `locales/*/main.txt`. The chrome snapshot
 /// exposes the same keys with `-` replaced by `_`.
-const I18N_KEYS: [&str; 113] = [
+const I18N_KEYS: [&str; 117] = [
     "app-name",
     "tab-new",
     "tab-close",
@@ -186,6 +186,10 @@ const I18N_KEYS: [&str; 113] = [
     "find-close",
     "downloads-copy-url",
     "omnibox-suggestions",
+    "settings-https-only",
+    "settings-https-only-desc",
+    "reader-mode",
+    "palette-action-reader",
 ];
 
 fn main() {
@@ -377,6 +381,22 @@ fn has_unknown_scheme(input: &str) -> bool {
         }
     }
     true
+}
+
+/// Rewrites an `http://` URL to `https://` when HTTPS-only mode is enabled.
+/// Every other scheme (including `fulgens://` and search URLs) passes through.
+fn apply_https_only(url: &str, enabled: bool) -> String {
+    if !enabled {
+        return url.to_owned();
+    }
+    let Ok(mut parsed) = Url::parse(url) else {
+        return url.to_owned();
+    };
+    if parsed.scheme() == "http" && parsed.set_scheme("https").is_ok() {
+        parsed.to_string()
+    } else {
+        url.to_owned()
+    }
 }
 
 /// Turn omnibox input into a URL to load, or `None` when there is nothing to do.
@@ -899,6 +919,11 @@ fn find_in_page_script(text: &str, forward: bool) -> String {
     )
 }
 
+/// JS IIFE that toggles a distraction-free reader overlay on the active page.
+fn reader_mode_script() -> String {
+    r##"(function(){try{var d=document,r=d.documentElement;var rm=function(o){var k=o.__fKey;if(k)d.removeEventListener('keydown',k,true);if(o.parentNode)o.parentNode.removeChild(o);var s=d.getElementById('__fulgens_reader_style');if(s&&s.parentNode)s.parentNode.removeChild(s);r.style.overflow=o.__fPrev||'';};var old=d.getElementById('__fulgens_reader');if(old){rm(old);return;}var src=d.querySelector('article')||d.querySelector('main')||d.body;if(!src||!d.body)return;var c=src.cloneNode(true);var junk=c.querySelectorAll('script,style,noscript,nav,aside,footer,header,form,iframe,svg,button,canvas,video,audio');for(var i=0;i<junk.length;i++)junk[i].parentNode.removeChild(junk[i]);var els=c.querySelectorAll('*');for(i=0;i<els.length;i++){var at=els[i].attributes;for(var j=at.length-1;j>=0;j--){var nm=at[j].name.toLowerCase();var vl=(at[j].value||'').replace(/[\s\u0000-\u001f]+/g,'').toLowerCase();if(nm.slice(0,2)==='on'||((nm==='href'||nm==='src'||nm==='xlink:href'||nm==='action'||nm==='formaction')&&vl.slice(0,11)==='javascript:'))els[i].removeAttribute(at[j].name);}}var html=c.innerHTML;if(!html||!html.replace(/\s+/g,''))html=String(c.textContent||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\r?\n/g,'<br>');var title=(d.title||'').trim();var st=d.createElement('style');st.id='__fulgens_reader_style';st.textContent="#__fulgens_reader{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;overflow-y:auto;background:#f7f4ee;color:#1c1c1c;font-family:Georgia,Cambria,'Times New Roman',serif;font-size:18px;line-height:1.7;text-align:left;-webkit-font-smoothing:auto}#__fulgens_reader *{box-sizing:border-box;max-width:100%}#__fulgens_reader .__f_card{max-width:680px;margin:0 auto;padding:32px 24px 72px;background:#f7f4ee;color:#1c1c1c}#__fulgens_reader .__f_head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0 0 24px;padding-bottom:16px;border-bottom:1px solid #d9d2c5}#__fulgens_reader .__f_title{margin:0;color:#1c1c1c;font-size:28px;font-weight:700;line-height:1.25}#__fulgens_reader .__f_exit{flex:0 0 auto;min-height:36px;padding:0 14px;border:1px solid #b9b0a0;border-radius:8px;background:#fff;color:#1c1c1c;font-family:inherit;font-size:15px;line-height:1;cursor:pointer}#__fulgens_reader .__f_exit:hover{background:#ece6da}#__fulgens_reader .__f_exit:focus-visible{outline:2px solid #1c1c1c;outline-offset:2px}#__fulgens_reader .__f_body{color:#1c1c1c;font-size:18px;line-height:1.7;overflow-wrap:break-word;user-select:text}#__fulgens_reader .__f_body h1,#__fulgens_reader .__f_body h2,#__fulgens_reader .__f_body h3,#__fulgens_reader .__f_body h4{color:#1c1c1c;line-height:1.3}#__fulgens_reader .__f_body img,#__fulgens_reader .__f_body video{max-width:100%;height:auto}#__fulgens_reader .__f_body a{color:#8a3b12;text-decoration:underline}#__fulgens_reader .__f_body pre,#__fulgens_reader .__f_body code{font-family:ui-monospace,Consolas,monospace;font-size:.9em;white-space:pre-wrap}#__fulgens_reader .__f_body pre{padding:12px;border-radius:8px;background:#ece6da;overflow-x:auto}#__fulgens_reader .__f_body blockquote{margin:1em 0;padding-left:1em;border-left:3px solid #b9b0a0;color:#4a453d}#__fulgens_reader .__f_body table{width:100%;border-collapse:collapse}#__fulgens_reader .__f_body td,#__fulgens_reader .__f_body th{padding:4px 8px;border:1px solid #d9d2c5}";(d.head||r).appendChild(st);var o=d.createElement('div');o.id='__fulgens_reader';o.setAttribute('role','document');o.setAttribute('aria-label',title||'Reader');o.__fPrev=r.style.overflow;var card=d.createElement('div');card.className='__f_card';var head=d.createElement('div');head.className='__f_head';var h=d.createElement('h1');h.className='__f_title';h.textContent=title||'Reader';var btn=d.createElement('button');btn.type='button';btn.className='__f_exit';btn.textContent='Exit';head.appendChild(h);head.appendChild(btn);var body=d.createElement('div');body.className='__f_body';body.innerHTML=html;card.appendChild(head);card.appendChild(body);o.appendChild(card);var close=function(){rm(o);};var key=function(e){if(e.key==='Escape'||e.keyCode===27){e.preventDefault();e.stopPropagation();close();}};o.__fKey=key;btn.addEventListener('click',close);d.addEventListener('keydown',key,true);r.style.overflow='hidden';d.body.appendChild(o);btn.focus();}catch(e){}})();"##.to_owned()
+}
+
 /// Adds or removes a bookmark. `fallback_title` is used when the caller sends
 /// an empty title. Returns whether the list changed.
 fn toggle_bookmark_entry(
@@ -1049,6 +1074,10 @@ enum ChromeCommand {
     SetTheme {
         theme: String,
     },
+    SetHttpsOnly {
+        enabled: bool,
+    },
+    ReaderMode,
     Zoom {
         action: String,
     },
@@ -1102,6 +1131,7 @@ struct Snapshot<'a> {
     tabs: Vec<TabSnapshot>,
     active_id: Option<u64>,
     theme: ThemeName,
+    https_only: bool,
     strings: &'a Strings,
     panel: Panel,
     shields: ShieldsView,
@@ -1404,13 +1434,14 @@ impl App {
 
     fn create_tab(&mut self, url: &str, visible: bool) -> Result<u64, wry::Error> {
         let id = self.next_id;
+        let url = apply_https_only(url, self.config.privacy.https_only);
         let bounds = window_logical_size(&self.window)
             .map(|(width, height)| content_rect(width, height))
             .unwrap_or_default();
         let webview = build_tab(
             &self.window,
             id,
-            url,
+            &url,
             bounds,
             visible,
             self.proxy.clone(),
@@ -1421,7 +1452,7 @@ impl App {
         self.tabs.push(Tab {
             id,
             title: String::new(),
-            url: url.to_owned(),
+            url,
             loading: true,
             zoom: 1.0,
             webview,
@@ -1496,7 +1527,8 @@ impl App {
     }
 
     fn navigate(&mut self, input: &str) {
-        let Some(url) = resolve_input(input) else {
+        let https_only = self.config.privacy.https_only;
+        let Some(url) = resolve_input(input).map(|url| apply_https_only(&url, https_only)) else {
             return;
         };
         let Some(active_id) = self.active else {
@@ -1538,6 +1570,27 @@ impl App {
         if let Err(err) = tab.webview.evaluate_script(&script) {
             eprintln!("fulgens: find in page failed for tab {}: {err}", tab.id);
         }
+    }
+
+    fn toggle_reader_mode(&self) {
+        let Some(tab) = self.active_tab() else {
+            return;
+        };
+        let script = reader_mode_script();
+        if let Err(err) = tab.webview.evaluate_script(&script) {
+            eprintln!("fulgens: reader mode failed for tab {}: {err}", tab.id);
+        }
+    }
+
+    fn set_https_only(&mut self, enabled: bool) {
+        self.config.privacy.https_only = enabled;
+        if let Err(err) = self.config.save(&self.config_path) {
+            eprintln!(
+                "fulgens: failed to save config to {}: {err}",
+                self.config_path.display()
+            );
+        }
+        self.push_snapshot();
     }
 
     fn apply_theme(&mut self, next: ThemeName) {
@@ -1898,6 +1951,7 @@ impl App {
             tabs,
             active_id: self.active,
             theme: self.theme,
+            https_only: self.config.privacy.https_only,
             strings: &self.strings,
             panel: self.panel,
             shields: self.shields_view(),
@@ -2065,6 +2119,8 @@ impl App {
             ChromeCommand::OpenDownloadsDir => self.open_downloads_dir(),
             ChromeCommand::DownloadAction { id, action } => self.download_action(&id, &action),
             ChromeCommand::SetTheme { theme } => self.set_theme(&theme),
+            ChromeCommand::SetHttpsOnly { enabled } => self.set_https_only(enabled),
+            ChromeCommand::ReaderMode => self.toggle_reader_mode(),
             ChromeCommand::Zoom { action } => self.zoom(&action),
             ChromeCommand::Print => self.webview_command("print", WebView::print),
             ChromeCommand::Devtools => self.open_devtools(),
@@ -2203,6 +2259,44 @@ mod tests {
             resolve_input("two words."),
             Some("https://duckduckgo.com/?q=two+words.".to_owned())
         );
+    }
+
+    #[test]
+    fn apply_https_only_upgrades_http_urls_only_when_enabled() {
+        assert_eq!(
+            apply_https_only("http://example.com/a?b=1#c", true),
+            "https://example.com/a?b=1#c"
+        );
+        assert_eq!(
+            apply_https_only("HTTP://EXAMPLE.COM/", true),
+            "https://example.com/"
+        );
+        assert_eq!(
+            apply_https_only("http://example.com/a?b=1#c", false),
+            "http://example.com/a?b=1#c"
+        );
+        assert_eq!(
+            apply_https_only("https://example.com/", true),
+            "https://example.com/"
+        );
+        assert_eq!(
+            apply_https_only("fulgens://localhost/start.html", true),
+            "fulgens://localhost/start.html"
+        );
+        assert_eq!(apply_https_only("about:blank", true), "about:blank");
+        assert_eq!(
+            apply_https_only("file:///tmp/notes.txt", true),
+            "file:///tmp/notes.txt"
+        );
+        assert_eq!(apply_https_only("not a url", true), "not a url");
+
+        let resolved = resolve_input("http://example.com/a?b=1#c").expect("resolved url");
+        assert_eq!(
+            apply_https_only(&resolved, true),
+            "https://example.com/a?b=1#c"
+        );
+        let search = resolve_input("rust browser").expect("search url");
+        assert_eq!(apply_https_only(&search, true), search);
     }
 
     #[test]
@@ -2652,6 +2746,114 @@ mod tests {
     }
 
     #[test]
+    fn reader_mode_script_toggles_a_scoped_reader_overlay() {
+        let script = reader_mode_script();
+        assert!(script.starts_with("(function(){try{"), "{script}");
+        assert!(script.ends_with("}catch(e){}})();"), "{script}");
+        assert!(!script.contains('\n'));
+        assert!(!script.contains('\r'));
+        assert!(script.contains("getElementById('__fulgens_reader')"));
+        assert!(script.contains("querySelector('article')||d.querySelector('main')||d.body"));
+        assert!(script.contains("cloneNode(true)"));
+        assert!(script.contains(
+            "script,style,noscript,nav,aside,footer,header,form,iframe,svg,button,canvas,video,audio"
+        ));
+        assert!(script.contains("c.innerHTML"));
+        assert!(script.contains("c.textContent"));
+        assert!(script.contains("st.id='__fulgens_reader_style'"));
+        assert!(script.contains("o.id='__fulgens_reader'"));
+        assert!(script.contains("setAttribute('role','document')"));
+        assert!(script.contains("setAttribute('aria-label'"));
+        assert!(script.contains("z-index:2147483647"));
+        assert!(script.contains("background:#f7f4ee"));
+        assert!(script.contains("color:#1c1c1c"));
+        assert!(script.contains("font-size:18px"));
+        assert!(script.contains("line-height:1.7"));
+        assert!(script.contains("max-width:680px"));
+        assert!(script.contains("btn.type='button'"));
+        assert!(script.contains("d.body.appendChild(o)"));
+        assert!(script.contains("'Escape'"));
+        assert!(script.contains("removeEventListener('keydown',k,true)"));
+        assert!(script.contains("r.style.overflow=o.__fPrev||''"));
+        assert!(script.contains("d.addEventListener('keydown',key,true)"));
+
+        // Every rule in the injected stylesheet must stay scoped to the overlay id.
+        let start = "st.textContent=\"";
+        let from = script.find(start).expect("style assignment") + start.len();
+        let rest = &script[from..];
+        let end = rest.find("\";").expect("style end");
+        let css = &rest[..end];
+        assert!(css.contains("#__fulgens_reader .__f_card"));
+        assert!(css.contains("#__fulgens_reader .__f_body"));
+        let mut rules = 0;
+        for rule in css.split('}') {
+            let rule = rule.trim();
+            if rule.is_empty() {
+                continue;
+            }
+            let (selectors, _) = rule.split_once('{').expect("rule has a block");
+            for selector in selectors.split(',') {
+                assert!(
+                    selector.trim_start().starts_with("#__fulgens_reader"),
+                    "unscoped selector: {selector}"
+                );
+            }
+            rules += 1;
+        }
+        assert!(rules >= 10, "expected a full stylesheet, got {rules} rules");
+    }
+
+    #[test]
+    fn chrome_commands_parse_https_only_and_reader_mode() {
+        let set =
+            serde_json::from_str::<ChromeCommand>(r#"{"cmd":"set_https_only","enabled":false}"#)
+                .expect("set https only");
+        assert!(matches!(
+            set,
+            ChromeCommand::SetHttpsOnly { enabled: false }
+        ));
+
+        let enabled =
+            serde_json::from_str::<ChromeCommand>(r#"{"cmd":"set_https_only","enabled":true}"#)
+                .expect("set https only enabled");
+        assert!(matches!(
+            enabled,
+            ChromeCommand::SetHttpsOnly { enabled: true }
+        ));
+
+        let reader =
+            serde_json::from_str::<ChromeCommand>(r#"{"cmd":"reader_mode"}"#).expect("reader");
+        assert!(matches!(reader, ChromeCommand::ReaderMode));
+    }
+
+    #[test]
+    fn snapshot_exposes_https_only_flag() {
+        let strings = Strings::new(Locale::En);
+        let snapshot = Snapshot {
+            tabs: Vec::new(),
+            active_id: None,
+            theme: ThemeName::Dark,
+            https_only: false,
+            strings: &strings,
+            panel: Panel::None,
+            shields: ShieldsView {
+                host: String::new(),
+                level: ShieldLevel::Standard,
+                blocked: 0,
+                lists: 0,
+                updated: None,
+            },
+            downloads: Vec::new(),
+            bookmarks: &[],
+            history: &[],
+            closed: &[],
+            version: "0.0.0",
+        };
+        let value = serde_json::to_value(&snapshot).expect("serialize snapshot");
+        assert_eq!(value["https_only"], serde_json::json!(false));
+    }
+
+    #[test]
     fn chrome_commands_parse_reopen_and_find_with_default_forward() {
         let reopen: ChromeCommand =
             serde_json::from_str(r#"{"cmd":"reopen_tab"}"#).expect("reopen");
@@ -2677,7 +2879,7 @@ mod tests {
 
     #[test]
     fn i18n_key_table_lists_every_chrome_string_once() {
-        assert_eq!(I18N_KEYS.len(), 113);
+        assert_eq!(I18N_KEYS.len(), 117);
         let unique: HashSet<&str> = I18N_KEYS.into_iter().collect();
         assert_eq!(unique.len(), I18N_KEYS.len());
     }

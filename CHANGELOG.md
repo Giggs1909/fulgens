@@ -3,6 +3,56 @@
 Semua perubahan penting Fulgens dicatat di file ini. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [0.3.0-alpha.4] - 2026-12-27
+
+Mode HTTPS-only dan reader mode tersambung ke shell desktop, plus 4 key Fluent baru.
+
+### Added
+
+- **HTTPS-only mode**: config `privacy.https_only` (sudah ada di `fulgens-core`, default `true`) sekarang
+  ditegakkan di `src/main.rs` lewat `fn apply_https_only(url: &str, enabled: bool) -> String`. Fungsi ini
+  hanya meng-upgrade URL `http://` ke `https://`; URL `https://`, `fulgens://`, `about:`, `file:`, dan query
+  pencarian dibiarkan apa adanya. Dipanggil di `App::navigate` (setelah `resolve_input`) dan di awal
+  `App::create_tab`. Command IPC baru `{ "cmd": "set_https_only", "enabled": bool }`; `App` menyimpan
+  nilainya ke config dan mengeksposnya di `Snapshot.https_only`.
+- **Toggle HTTPS-only di Settings**: switch native `#https-only-toggle` (`role="switch"`) di kartu privacy
+  panel `#panel-settings`, label/deskripsi dipulihkan dari snapshot; state JS `state.httpsOnly` default `true`.
+- **Reader mode**: command IPC `{ "cmd": "reader_mode" }`; `fn reader_mode_script() -> String` disuntik ke
+  tab aktif lewat `webview.evaluate_script`. Overlay `#__fulgens_reader` + `<style id="__fulgens_reader_style">`
+  yang bisa di-toggle: memilih `article`/`main`/`body`, meng-clone lalu membuang `script`, `style`, `nav`,
+  `aside`, `footer`, `header`, `form`, `iframe`, `svg`, `button`, `canvas`, `video`, `audio` serta atribut
+  `on*` dan `javascript:`; kolom baca 680 px terpusat (18 px/1.7, teks `#f7f4ee` di latar `#1c1c1c`), judul +
+  tombol Exit, `Esc` menutup overlay dan memulihkan overflow; seluruhnya dibungkus `try/catch`.
+- **UI reader mode**: tombol ikon toolbar `#reader-button` (ikon buku terbuka) dan aksi command palette
+  `palette_action_reader`.
+- **i18n**: 4 key Fluent baru &mdash; `settings-https-only`, `settings-https-only-desc`, `reader-mode`,
+  `palette-action-reader` &mdash; di `locales/en/main.txt` dan `locales/id/main.txt`.
+- **Tes baru (root)**: `apply_https_only_upgrades_http_urls_only_when_enabled`,
+  `reader_mode_script_toggles_a_scoped_reader_overlay`, `chrome_commands_parse_https_only_and_reader_mode`,
+  `snapshot_exposes_https_only_flag`. Total tes workspace: `fulgens` 33 (dari 29), `fulgens-core` 16,
+  `fulgens-download` 32 + 2 doctest, `fulgens-shields` 21 + 1 doctest; `fmt`, `clippy -D warnings`,
+  `node --check` bersih.
+
+### Changed
+
+- Versi dinaikkan ke `0.3.0-alpha.4`.
+- Snapshot chrome mendapat field `https_only`; command palette bertambah satu aksi (reader mode) menjadi 21 aksi.
+- i18n naik dari 113 ke 117 key Fluent di `locales/en/main.txt` dan `locales/id/main.txt` (`I18N_KEYS`
+  panjang 117).
+
+### Known gaps
+
+- Mode HTTPS-only belum menulis ulang klik link in-page yang dilaporkan lewat TabNav; hanya jalur resolver
+  (`App::navigate` / `App::create_tab`) yang di-upgrade.
+- Gaya reader mode memakai `<style>` inline yang bisa diblokir CSP halaman ketat (`style-src`); overlay tetap
+  terpasang tetapi styling bisa terdegradasi.
+- Masih belum: vertical tabs/tab groups/workspaces/split view, screenshot, SQLite FTS, auto-update bertanda
+  tangan (Ed25519), aplikasi Android/iOS, signing/notarization; winget masih dipatok ke `v0.3.0-alpha.3` dan
+  artefak macOS/Linux belum pernah dijalankan langsung di mesinnya.
+- Intersep jaringan masih Windows/WebView2 saja; injeksi cosmetic berjalan setelah load (`PageLoadEvent::Finished`);
+  `$redirect`/`$removeparam` belum diterapkan.
+- `DownloadEngine` masih belum punya API hapus task; tombol remove di panel Downloads hanya menyembunyikan entri.
+
 ## [0.3.0-alpha.3] - 2026-12-27
 
 Chrome jadi jauh lebih bisa dipakai (command palette, saran omnibox, find-in-page, buka lagi tab tertutup,
@@ -144,6 +194,7 @@ Rilis alpha pertama yang bisa dipakai: shell desktop, Shields runtime, TurboDL, 
 - Build Windows memakai toolchain GNU dan butuh `WebView2Loader.dll` di samping `fulgens.exe`.
 - Signing, notarization, auto-update, dan paket Android/iOS belum ada.
 
+[0.3.0-alpha.4]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.4
 [0.3.0-alpha.3]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.3
 [0.3.0-alpha.2]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.2
 [0.3.0-alpha.1]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.1

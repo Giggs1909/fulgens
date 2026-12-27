@@ -111,3 +111,7 @@ find-prev = Hasil sebelumnya
 find-close = Tutup bilah cari
 downloads-copy-url = Salin URL
 omnibox-suggestions = Saran
+settings-https-only = Mode HTTPS-only
+settings-https-only-desc = Naikkan navigasi http:// ke https://
+reader-mode = Mode baca
+palette-action-reader = Mode baca
