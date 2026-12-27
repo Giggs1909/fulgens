@@ -1,0 +1,13 @@
+[package]
+name = "ailurus-shields"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shields content blocker for Ailurus built on adblock-rust"
+
+[dependencies]
+adblock = { version = "0.14.0", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling", "css-validation"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+url = { workspace = true }

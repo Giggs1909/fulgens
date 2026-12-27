@@ -1,0 +1,11 @@
+app-name = Ailurus
+tab-new = Tab baru
+tab-close = Tutup tab
+untitled = Tanpa judul
+omnibox-placeholder = Cari atau masukkan alamat
+toolbar-back = Kembali
+toolbar-forward = Maju
+toolbar-reload = Muat ulang
+theme-toggle = Ganti tema
+start-tagline = Cepat, privat, ringan.
+start-hint = Ketik alamat di bilah atas untuk mulai menjelajah.

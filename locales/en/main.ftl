@@ -1,0 +1,11 @@
+app-name = Ailurus
+tab-new = New tab
+tab-close = Close tab
+untitled = Untitled
+omnibox-placeholder = Search or enter address
+toolbar-back = Back
+toolbar-forward = Forward
+toolbar-reload = Reload
+theme-toggle = Toggle theme
+start-tagline = Fast, private, light.
+start-hint = Type an address in the bar above to start browsing.
