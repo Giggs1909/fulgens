@@ -79,7 +79,7 @@ Only runs in GitHub Actions (not executable on this host):
 
 ## Placeholders and manual steps
 
-- **winget**: the three manifests in `packaging/windows/winget/` are pinned to `0.3.0-alpha.7` with `InstallerSha256` from the released `fulgens-0.3.0-alpha.7-windows-x64.zip.sha256` asset (refreshed after the alpha.7 release); not yet submitted to winget-pkgs. Before each submission, bump the three manifests and refresh the hash from the new `.sha256` asset.
+- **winget**: the three manifests in `packaging/windows/winget/` are pinned to `0.3.0-alpha.7` with `InstallerSha256` from the released `fulgens-0.3.0-alpha.7-windows-x64.zip.sha256` asset (`5e5a46cbc4b5c25704bed10135ebb1575734d8d8be9054004f6002ca3d0f8393`, stored uppercase in the manifest); not yet submitted to winget-pkgs. Before each submission, bump the three manifests and refresh the hash from the new `.sha256` asset.
 - **MSIX**: replace `Publisher="CN=Giggs1909"` with the Partner Center publisher CN and generate `Assets\*.png` scale logos from `assets/fulgens-512.png`.
 - **Inno Setup**: compile with ISCC 6 locally/elsewhere after staging `dist\`; not compiled in CI.
 - **Flatpak**: generate `packaging/linux/flatpak/cargo-sources.json` from `Cargo.lock` (e.g. `flatpak-cargo-generator.py`) before `flatpak-builder`; template not yet built anywhere.
@@ -88,7 +88,7 @@ Only runs in GitHub Actions (not executable on this host):
 
 ## Current status
 
-- Windows: portable zip + `install.ps1` path verified locally; CI publishes the zip. The release workflow now also stages and uploads the raw OS executables + `.sha256` sidecars automatically: `v0.3.0-alpha.6` ended with 18 assets (9 main files + 8 `.sha256` + `SHA256SUMS`, raw files added post-release via API); `v0.3.0-alpha.7` is expected to publish the same 18-asset set directly from CI.
+- Windows: portable zip + `install.ps1` path verified locally; CI publishes the zip. The release workflow also stages and uploads the raw OS executables + `.sha256` sidecars automatically: `v0.3.0-alpha.7` ended with 18 assets (9 main files + 8 `.sha256` + `SHA256SUMS`; Windows and macOS raw files came from CI, while the raw Linux ELF was uploaded via API after CI because `build-tar.sh`'s staging directory collided with `dist/fulgens-<version>-linux-x64` and deleted it). `build-tar.sh` now stages in hidden `.stage-<name>` on `main` after tag `v0.3.0-alpha.7`, so the next tag release ships all raw files directly from CI.
 - macOS / Linux: bundle scripts and CI jobs written from the tao/wry documented requirements (Linux build deps: `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`), not executed on the Windows dev host.
 - Mobile (Android/iOS): native shells are not in this repository yet, so no mobile packages or CI jobs exist.
 - Deb `Depends` is kept minimal (`libwebkit2gtk-4.1-0, libgtk-3-0`); check distro-specific package names (e.g. `t64` transitions) before publishing to a repository.

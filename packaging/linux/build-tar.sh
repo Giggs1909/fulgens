@@ -28,7 +28,8 @@ case "$(uname -m)" in
 esac
 
 NAME="fulgens-${VERSION}-linux-${ARCH}"
-STAGE="$OUT_DIR/$NAME"
+# Hidden staging dir: "$OUT_DIR/$NAME" is also the staged raw executable path.
+STAGE="$OUT_DIR/.stage-$NAME"
 TARBALL="$OUT_DIR/$NAME.tar.gz"
 
 if command -v sha256sum >/dev/null 2>&1; then

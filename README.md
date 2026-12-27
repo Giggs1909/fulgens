@@ -5,7 +5,7 @@
   Shields dengan engine adblock Rust milik Brave &middot; TurboDL &middot; Mods gaya Morphe/Xposed (rewritten) &middot; UI magnetik yang tenang &middot; target 5 OS (desktop dulu).</p>
   <p><a href="https://github.com/Giggs1909/fulgens/releases/latest"><strong>Download Fulgens (rilis terbaru)</strong></a> &middot;
   <a href="https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.7">Semua aset rilis v0.3.0-alpha.7</a></p>
-  <p><sub>Rilis terbaru: <code>v0.3.0-alpha.7</code> (rilis normal, 18 aset: 9 berkas utama termasuk 4 raw executable + 8 <code>.sha256</code> + <code>SHA256SUMS</code>; diterbitkan Release workflow saat tag di-push). Verifikasi ukuran/SHA-256 dari aset <code>.sha256</code>/<code>SHA256SUMS</code> di halaman rilis.</sub></p>
+  <p><sub>Rilis terbaru: <code>v0.3.0-alpha.7</code> (rilis normal, 18 aset: 9 berkas utama termasuk 4 raw executable + 8 <code>.sha256</code> + <code>SHA256SUMS</code>; release id <code>499375798</code>; CI main <code>52087099445</code>, CI tag <code>52087105454</code>, Release <code>52087105467</code> sukses). Verifikasi ukuran/SHA-256 dari aset <code>.sha256</code>/<code>SHA256SUMS</code> di halaman rilis.</sub></p>
 </div>
 
 > **Status: alpha (`v0.3.0-alpha.7`, 2026-12-27).** Fulgens dibangun **dari nol** sebagai proyek Rust baru di repo
@@ -29,7 +29,7 @@
 | **Vertical tabs** | Config `tabs.vertical_tabs` (default `false`); chrome WebView jadi sidebar kiri full-height 240 px (maks. 50% lebar window), content pindah ke kanan lewat `layout_rects`/`relayout`. Switch di Settings + aksi palette |
 | **Split view** | Config `tabs.split_view` (default `false`); tab aktif di kiri, tab berikutnya (wrap) di kanan dengan gap 1 px lewat `split_content_rects`/`split_pair`; fallback satu pane jika tab &lt; 2. Switch di Settings + aksi palette |
 | **i18n** | Fluent **135 key** (`locales/en/main.txt` + `locales/id/main.txt`), locale `en` + `id`, di-serve lewat `fulgens://localhost/i18n.json` dan snapshot chrome. 6 key baru alpha.7: `shields-zap`, `shields-zap-hint`, `shields-refreshing`, `mods-title`, `mods-hint`, `mods-empty` |
-| **Distribusi** | CI (`.github/workflows/ci.yml`, matrix Ubuntu/Windows/macOS: fmt, clippy `-D warnings`, test, build release) + release workflow (tag `v*`: ZIP Windows flat + `WebView2Loader.dll`, DMG macOS universal, tar.gz + `.deb` Linux, **raw executable** Windows exe + `WebView2Loader.dll` + Linux ELF + macOS Mach-O universal dengan sidecar `.sha256` yang di-stage otomatis, SBOM CycloneDX best-effort, `SHA256SUMS`, GitHub Release rilis normal `prerelease=false`). Tes lokal alpha.7: `fulgens` 43, `fulgens-core` 19, `fulgens-download` 32 + 2 doctest, `fulgens-shields` 23 + 1 doctest; `fmt --check`, `clippy -D warnings`, `node --check` (app.js, zapper.js, youtube_adblock.js) bersih. Detail run CI/release dan hash aset alpha.7 diperbarui di halaman rilis/CHANGELOG setelah CI selesai |
+| **Distribusi** | CI (`.github/workflows/ci.yml`, matrix Ubuntu/Windows/macOS: fmt, clippy `-D warnings`, test, build release) + release workflow (tag `v*`: ZIP Windows flat + `WebView2Loader.dll`, DMG macOS universal, tar.gz + `.deb` Linux, **raw executable** Windows exe + `WebView2Loader.dll` + Linux ELF + macOS Mach-O universal dengan sidecar `.sha256` yang di-stage otomatis, SBOM CycloneDX best-effort, `SHA256SUMS`, GitHub Release rilis normal `prerelease=false`). Tes lokal alpha.7: `fulgens` 43, `fulgens-core` 19, `fulgens-download` 32 + 2 doctest, `fulgens-shields` 23 + 1 doctest; `fmt --check`, `clippy -D warnings`, `node --check` (app.js, zapper.js, youtube_adblock.js) bersih. Rilis `v0.3.0-alpha.7` (release id `499375798`) berisi 18 aset; hash ZIP Windows `5e5a46cbc4b5c25704bed10135ebb1575734d8d8be9054004f6002ca3d0f8393`. Raw Linux ELF sempat hilang dari artifact CI karena `build-tar.sh` memakai path staging yang sama dengan file raw; sudah diunggah via API dan `build-tar.sh` diperbaiki di `main` (staging `.stage-<nama>`), detail di [CHANGELOG](CHANGELOG.md) |
 
 **Belum ada (menuju target docs v1.0):**
 
@@ -77,7 +77,22 @@ Install per-user menyalin file ke `%LOCALAPPDATA%\Programs\Fulgens`, membuat sho
 - **macOS universal (raw):** `chmod +x fulgens-0.3.0-alpha.7-macos-universal` lalu jalankan; binary Mach-O fat universal yang diekstrak dari `Fulgens.app` (ad-hoc signed karena CI tidak punya signing identity; belum notarized). Gatekeeper bisa memblokir karena karantina &mdash; pakai DMG untuk install normal atau izinkan eksplisit; DMG tetap jalur install normal.
 - Unduhan raw ELF/Mach-O bisa kehilangan bit executable setelah diunduh, jadi `chmod +x` wajib di Linux/macOS. Tiap raw file punya sidecar `.sha256` sendiri; `SHA256SUMS` mencakup 9 berkas utama (tanpa sidecar dan tanpa `SHA256SUMS`).
 
-**Aset rilis `v0.3.0-alpha.7`** ([halaman rilis](https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.7), 18 berkas: 9 berkas utama + 8 sidecar `.sha256` + `SHA256SUMS`): ZIP Windows x64, DMG macOS universal, tar.gz Linux x64, `.deb` Linux x64, SBOM CycloneDX, 4 raw executable di atas, 8 sidecar `.sha256`, dan `SHA256SUMS`. Ukuran dan SHA-256 lengkap ada di aset `.sha256`/`SHA256SUMS` rilis tersebut.
+**Aset rilis `v0.3.0-alpha.7`** ([halaman rilis](https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.7), 18 berkas: 9 berkas utama + 8 sidecar `.sha256` + `SHA256SUMS`):
+
+| Berkas | Ukuran (byte) | SHA-256 |
+| --- | ---: | --- |
+| `fulgens-0.3.0-alpha.7-windows-x64.zip` | 2.373.815 | `5e5a46cbc4b5c25704bed10135ebb1575734d8d8be9054004f6002ca3d0f8393` |
+| `fulgens-0.3.0-alpha.7-windows-x64.exe` | 4.820.992 | `2d553123c305d6d031eb19f99d68d8d450b2c6278aabab324344057ffee357c9` |
+| `fulgens-0.3.0-alpha.7-windows-x64-WebView2Loader.dll` | 160.880 | `86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5` |
+| `fulgens-0.3.0-alpha.7-linux-x64` | 5.438.032 | `66d3515bca5adb193c5910562f29a28457fd9a02f4b09d41eca8e8dda95e1423` |
+| `fulgens-0.3.0-alpha.7-linux-x64.tar.gz` | 2.535.788 | `5115bb0d3e2031dafdc584ba65cdad590745eda5261663ea047460192f9da6ea` |
+| `fulgens_0.3.0-alpha.7_amd64.deb` | 2.354.730 | `f520be7d11a92e85be4636080cb3358e6267d3a671e5684bea3e095db1ca0cae` |
+| `fulgens-0.3.0-alpha.7-macos-universal` | 9.542.160 | `126dbd8bb6fdd0c60b916062eadf21b64d75cbdb568b117aa748419eb0296908` |
+| `fulgens-0.3.0-alpha.7-macos-universal.dmg` | 5.850.682 | `7708d99d01585c3d3361fac93413d358072920ce86c4d02f2103969ec2057af5` |
+| `fulgens-0.3.0-alpha.7-sbom.cdx.json` | 278.236 | `56054ced2d987c4504d2263e123ae9903dcfe98b9fe62e1ed81819ca4ee234a6` |
+| `SHA256SUMS` (sha256 berkasnya) | 942 | `5ca8f8b1c03f18ced78d767f6a60fbc0711fda362588b93606e0ecf7b6b93ce0` |
+
+Delapan sidecar `.sha256` menyertai tiap berkas utama selain `SHA256SUMS`; `SHA256SUMS` mencakup 9 berkas utama. Raw Linux ELF ditambahkan via API setelah CI karena bug staging di `build-tar.sh` (sudah diperbaiki di `main`); isinya identik dengan binary di dalam `.tar.gz` dan cocok dengan sidecar `fulgens-0.3.0-alpha.7-linux-x64.sha256`. Detail lengkap di [CHANGELOG.md](CHANGELOG.md).
 
 Detail perubahan per rilis ada di [CHANGELOG.md](CHANGELOG.md).
 

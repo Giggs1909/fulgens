@@ -28,6 +28,13 @@ Shields di-upgrade dengan source adblock engine Rust milik Brave yang di-vendor 
 - `refresh_shields` melaporkan daftar yang gagal ke stderr tanpa menggagalkan refresh daftar lain.
 - Release workflow kini men-stage dan mengunggah executable mentah Windows/Linux/macOS + sidecar `.sha256` otomatis untuk rilis berikutnya.
 
+### CI & distribusi
+
+- Rilis `v0.3.0-alpha.7` terbit 2026-12-27 (release id `499375798`, tag `v0.3.0-alpha.7` di commit `23f12ab`, `prerelease=false`); CI main `52087099445`, CI tag `52087105454`, dan Release `52087105467` semuanya sukses.
+- 18 aset: 9 berkas utama (`windows-x64.exe`, `windows-x64-WebView2Loader.dll`, `windows-x64.zip`, `linux-x64`, `linux-x64.tar.gz`, `amd64.deb`, `macos-universal`, `macos-universal.dmg`, `sbom.cdx.json`) + 8 sidecar `.sha256` + `SHA256SUMS` (942 B).
+- Hash utama: ZIP Windows `5e5a46cbc4b5c25704bed10135ebb1575734d8d8be9054004f6002ca3d0f8393`; raw Windows exe `2d553123c305d6d031eb19f99d68d8d450b2c6278aabab324344057ffee357c9`; raw Linux ELF `66d3515bca5adb193c5910562f29a28457fd9a02f4b09d41eca8e8dda95e1423`; raw macOS universal `126dbd8bb6fdd0c60b916062eadf21b64d75cbdb568b117aa748419eb0296908`; tar.gz `5115bb0d3e2031dafdc584ba65cdad590745eda5261663ea047460192f9da6ea`; `.deb` `f520be7d11a92e85be4636080cb3358e6267d3a671e5684bea3e095db1ca0cae`.
+- Raw Linux ELF awalnya hilang dari artifact CI karena `packaging/linux/build-tar.sh` memakai `dist/fulgens-<versi>-linux-x64` sebagai direktori staging lalu `rm -rf`, menabrak file raw yang sudah di-stage; ELF diekstrak dari tarball, diverifikasi cocok dengan sidecar (`66d3515b…`), diunggah sebagai aset, dan `SHA256SUMS` di-regenerate (aset `SHA256SUMS` baru 942 B, sha256 file `5ca8f8b1c03f18ced78d767f6a60fbc0711fda362588b93606e0ecf7b6b93ce0`). Script diperbaiki di `main` dengan direktori staging tersembunyi `.stage-<nama>`.
+
 ### Known gaps
 
 - **Native Xposed/LSPosed tidak bisa jalan di desktop WebView2**: tidak ada runtime hook native Android/iOS di repo ini (shell Android/iOS belum ada). Mods yang tersedia adalah tweak web yang ditulis ulang dan disuntikkan ke halaman; bukan modul Xposed native, sehingga tidak meng-hook proses aplikasi native Spotify/Instagram.
