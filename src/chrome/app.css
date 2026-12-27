@@ -1,0 +1,413 @@
+/* Ailurus chrome. Color tokens and color-scheme come from /theme.css. */
+
+:root {
+  --tab-strip-h: 40px;
+  --toolbar-h: 41px;
+  --chrome-h: 81px;
+  --motion-fast: 140ms;
+  --motion-frame: 180ms;
+  --ease-frame: cubic-bezier(.2, .8, .2, 1);
+  --font-ui: "Segoe UI Variable", "SF Pro Text", Inter, system-ui, sans-serif;
+  --hover-overlay: color-mix(in srgb, var(--text-1) 14%, transparent);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--bg-base);
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.35;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.chrome {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: var(--chrome-h);
+  overflow: hidden;
+}
+
+/* Tab strip: 40px */
+
+.tabstrip {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: var(--tab-strip-h);
+  padding: 0 4px;
+  background: var(--bg-base);
+}
+
+.tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding-top: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 180px;
+  width: 180px;
+  min-width: 64px;
+  height: 34px;
+  border-radius: 10px 10px 0 0;
+  background: transparent;
+  color: var(--text-2);
+  animation: tab-in var(--motion-frame) var(--ease-frame);
+  transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out;
+}
+
+.tab:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.tab.is-active,
+.tab.is-active:hover {
+  background: var(--surface-1);
+  color: var(--text-1);
+}
+
+.tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+}
+
+.tab.is-closing {
+  animation: tab-out var(--motion-fast) ease-in forwards;
+  pointer-events: none;
+}
+
+.tab-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 12px;
+  border: 0;
+  border-radius: 10px 0 0 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: default;
+}
+
+.tab-favicon {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px;
+  border-radius: 50%;
+  background: var(--text-2);
+  opacity: .7;
+  transition: background-color var(--motion-fast) ease-out, opacity var(--motion-fast) ease-out;
+}
+
+/* The dot marks the active tab and any tab that is still loading. */
+.tab.is-active .tab-favicon,
+.tab.is-loading .tab-favicon {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.tab-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tab.is-active .tab-title {
+  font-weight: 600;
+}
+
+.tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0 4px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: default;
+  transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out, transform 90ms ease-out;
+}
+
+.tab-close svg {
+  width: 14px;
+  height: 14px;
+}
+
+.tab-close:hover {
+  background: var(--hover-overlay);
+  color: var(--text-1);
+}
+
+.tab-close:active,
+.icon-button:active:not(:disabled) {
+  transform: translateY(1px) scale(.98);
+}
+
+.tabs :focus-visible {
+  outline-offset: -2px;
+}
+
+.tab-new {
+  flex: 0 0 auto;
+  margin: 0 0 4px;
+}
+
+.tab-new svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Toolbar: 41px */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--toolbar-h);
+  padding: 0 8px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-1);
+  cursor: default;
+  transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out, opacity var(--motion-fast) ease-out, transform 90ms ease-out;
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.icon-button:hover:not(:disabled),
+.icon-button:active:not(:disabled) {
+  background: var(--hover-overlay);
+}
+
+.icon-button:disabled {
+  color: var(--text-2);
+  opacity: .45;
+}
+
+.omnibox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  transition: border-color var(--motion-fast) ease-out;
+}
+
+.omnibox:hover {
+  border-color: var(--hover-overlay);
+}
+
+.omnibox:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.omnibox-icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+.omnibox-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  outline: none;
+  user-select: text;
+  cursor: text;
+}
+
+.omnibox-input::placeholder {
+  color: var(--text-2);
+  opacity: 1;
+}
+
+.theme-button {
+  flex: 0 0 auto;
+}
+
+.theme-icon {
+  display: none;
+}
+
+html:not([data-theme]) .theme-icon-dark,
+html[data-theme="dark"] .theme-icon-dark,
+html[data-theme="light"] .theme-icon-light,
+html[data-theme="amoled"] .theme-icon-amoled {
+  display: block;
+}
+
+.theme-half {
+  fill: currentColor;
+  stroke: none;
+}
+
+@keyframes tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tab-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (max-width: 720px) {
+  .tab {
+    flex-basis: 140px;
+    width: 140px;
+    min-width: 56px;
+  }
+
+  .tab-main {
+    gap: 4px;
+    padding-left: 8px;
+  }
+
+  .tab-favicon {
+    margin: 0 2px;
+  }
+
+  .toolbar {
+    gap: 4px;
+    padding: 0 4px;
+  }
+
+  .nav-actions {
+    gap: 0;
+  }
+
+  .omnibox {
+    gap: 4px;
+    padding: 0 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .omnibox-icon {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
