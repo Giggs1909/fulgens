@@ -27,7 +27,7 @@ fulgens-core = { path = "crates/fulgens-core" }
 fulgens-shields = { path = "crates/fulgens-shields" }
 fulgens-download = { path = "crates/fulgens-download" }
 tao = "0.38.0"
-wry = "0.58.2"
+wry = { version = "0.58.2", features = ["devtools"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 url = { workspace = true }
