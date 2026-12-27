@@ -40,17 +40,18 @@ fi
 
 mkdir -p "$OUT_DIR"
 rm -rf "$STAGE"
-mkdir -p "$STAGE"
+BUNDLE="$STAGE/$NAME"
+mkdir -p "$BUNDLE"
 
-install -m 755 "$BIN" "$STAGE/fulgens"
-install -m 644 "$ROOT_DIR/README.md" "$STAGE/README.md"
-install -m 644 "$ROOT_DIR/LICENSE" "$STAGE/LICENSE"
-install -m 644 "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$STAGE/THIRD_PARTY_NOTICES.md"
-install -m 644 "$ROOT_DIR/CHANGELOG.md" "$STAGE/CHANGELOG.md"
-install -m 644 "$SCRIPT_DIR/fulgens.desktop" "$STAGE/fulgens.desktop"
-install -m 644 "$ROOT_DIR/assets/fulgens-256.png" "$STAGE/fulgens.png"
+install -m 755 "$BIN" "$BUNDLE/fulgens"
+install -m 644 "$ROOT_DIR/README.md" "$BUNDLE/README.md"
+install -m 644 "$ROOT_DIR/LICENSE" "$BUNDLE/LICENSE"
+install -m 644 "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$BUNDLE/THIRD_PARTY_NOTICES.md"
+install -m 644 "$ROOT_DIR/CHANGELOG.md" "$BUNDLE/CHANGELOG.md"
+install -m 644 "$SCRIPT_DIR/fulgens.desktop" "$BUNDLE/fulgens.desktop"
+install -m 644 "$ROOT_DIR/assets/fulgens-256.png" "$BUNDLE/fulgens.png"
 
-tar -C "$OUT_DIR" -czf "$TARBALL" "$NAME"
+tar -C "$STAGE" -czf "$TARBALL" "$NAME"
 rm -rf "$STAGE"
 
 (cd "$OUT_DIR" && "${SHA_CMD[@]}" "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
