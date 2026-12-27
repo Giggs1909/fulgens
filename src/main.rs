@@ -1008,6 +1008,7 @@ enum UserEvent {
     /// Sent by the shields refresh worker with the rebuilt runtime.
     ShieldsRefreshed(Box<ShieldsRuntime>),
     /// Sent by the WebView2 request guard when a request is blocked.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     ShieldsBlocked,
 }
 
