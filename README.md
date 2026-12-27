@@ -27,7 +27,7 @@
 - Vertical tabs, tab groups, workspaces, split view, reader mode, screenshot, toggle HTTPS-only.
 - History SQLite FTS (masih `library.json`, dibatasi 200 entri).
 - Signed auto-update (Ed25519), code signing/notarization publik, MSIX, Flatpak, AppImage, rilis winget resmi.
-- Artifact macOS/Linux baru dibangun lewat CI (template; belum diverifikasi di host Windows ini); hanya Windows yang ter-build dan terverifikasi lokal.
+- CI (`ci.yml`: fmt, clippy `-D warnings`, test, build release) hijau di **Ubuntu, Windows, dan macOS** untuk commit `4838146` (run `52063408721`). Artefak macOS/Linux pertama dibangun oleh CI pada run `52062144767` dan sudah diunggah + dicek hash-nya ke rilis `v0.3.0-alpha.3`; yang ter-build dan dites langsung di host Windows ini tetap hanya build Windows. Belum dijalankan langsung di mesin macOS/Linux.
 - Intersep jaringan tetap Windows/WebView2 saja; injeksi cosmetic berjalan setelah load (`PageLoadEvent::Finished`); `$redirect`/`$removeparam` belum ada; remove download masih UI-only.
 
 **Build & jalan (Windows, toolchain GNU):**
@@ -46,7 +46,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 # atau jalankan langsung dari repo: powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\install.ps1 -SourceDir <folder hasil ekstrak>
 ```
 
-Install per-user menyalin file ke `%LOCALAPPDATA%\Programs\Fulgens`, membuat shortcut Start Menu (opsional Desktop), dan menambah entri uninstall HKCU; uninstall lewat Settings &gt; Apps atau `uninstall.ps1` (`-RemoveData` untuk menghapus `%APPDATA%\Fulgens`). Jalur **Inno Setup** (`packaging/windows/fulgens.iss`) dan **winget** (`packaging/windows/winget/`, hash masih placeholder) disiapkan untuk rilis resmi yang sudah ditandatangani. Build CI macOS (`.dmg` universal) dan Linux (`.tar.gz` + `.deb`) memakai skrip di `packaging/` dan belum diverifikasi di host Windows ini. Belum ada signing/store distribution: build dev tidak ditandatangani, dan rilis publik tetap butuh signing resmi (SmartScreen/Gatekeeper/Play Protect tidak di-bypass).
+Install per-user menyalin file ke `%LOCALAPPDATA%\Programs\Fulgens`, membuat shortcut Start Menu (opsional Desktop), dan menambah entri uninstall HKCU; uninstall lewat Settings &gt; Apps atau `uninstall.ps1` (`-RemoveData` untuk menghapus `%APPDATA%\Fulgens`). Jalur **Inno Setup** (`packaging/windows/fulgens.iss`) dan **winget** (`packaging/windows/winget/`, hash `InstallerSha256` sudah dipatok ke ZIP rilis `496dec0e…`) disiapkan untuk rilis resmi yang sudah ditandatangani. Build CI macOS (`.dmg` universal) dan Linux (`.tar.gz` + `.deb`) memakai skrip di `packaging/`; artefaknya sudah menempel di rilis `v0.3.0-alpha.3`, tapi belum pernah dijalankan langsung di macOS/Linux. Belum ada signing/store distribution: build dev tidak ditandatangani, dan rilis publik tetap butuh signing resmi (SmartScreen/Gatekeeper/Play Protect tidak di-bypass).
 
 Detail perubahan per rilis ada di [CHANGELOG.md](CHANGELOG.md).
 
@@ -61,7 +61,7 @@ bukan binatang terbesar di hutan, tapi yang paling efisien.
 | **TurboDL** | Download engine Rust: HTTP Range multi-koneksi, resume, queue, speed limit, checksum, media sniffing; desain clean-room dari IDM/FDM/Motrix/Gopeed tanpa menyalin kode proprietary/copyleft |
 | **Feather** | Shell ~10&ndash;15 MB (runtime webview ikut OS), sleeping tabs, memory saver, cold start &lt; 300 ms |
 | **Magnetic UI** | Animasi fisika (spring), snapping, hover magnetik halus, command palette (20 aksi + tab + bookmark/history), saran omnibox, find-in-page, chrome responsif sampai 480 px; GPU-composited; anti-AI-slop, aksesibel WCAG 2.2 AA |
-| **Universal** | Windows x64/ARM64, macOS universal, Linux x64/ARM64, Android multi-ABI, iOS; UI multi-bahasa (Fluent i18n, 113 key en/id). Pipeline build desktop 3 OS (Ubuntu/Windows/macOS) ada di CI; baru Windows yang terverifikasi lokal, mobile belum ada |
+| **Universal** | Windows x64/ARM64, macOS universal, Linux x64/ARM64, Android multi-ABI, iOS; UI multi-bahasa (Fluent i18n, 113 key en/id). Pipeline CI + rilis desktop 3 OS (Ubuntu/Windows/macOS) sudah hijau dan menghasilkan artefak; baru Windows yang terverifikasi lokal, mobile belum ada |
 | **Resmi** | Target: signing, notarization, MSIX/AAB/IPA, winget/Flathub/Play/App Store &mdash; **tanpa bypass keamanan**. Di alpha ini belum ada signing/notarization; build dev tidak ditandatangani dan jalur packaging disiapkan untuk rilis resmi |
 
 ## Peta repo
