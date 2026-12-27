@@ -106,6 +106,9 @@ pub struct Downloads {
     pub max_connections: u8,
     /// Custom download directory; `None` uses the platform Downloads folder.
     pub directory: Option<PathBuf>,
+    /// Global speed limit in KiB/s; `0` means unlimited.
+    #[serde(default)]
+    pub speed_limit_kbps: u32,
 }
 
 impl Default for Downloads {
@@ -113,6 +116,7 @@ impl Default for Downloads {
         Self {
             max_connections: 8,
             directory: None,
+            speed_limit_kbps: 0,
         }
     }
 }
@@ -336,6 +340,7 @@ mod tests {
         assert!(!config.privacy.clear_on_exit);
         assert_eq!(config.downloads.max_connections, 8);
         assert!(config.downloads.directory.is_none());
+        assert_eq!(config.downloads.speed_limit_kbps, 0);
         assert!(config.tabs.sleeping_enabled);
         assert_eq!(config.tabs.sleeping_minutes, 30);
         assert!(!config.tabs.vertical_tabs);
@@ -356,6 +361,7 @@ mod tests {
         config.privacy.clear_on_exit = true;
         config.downloads.max_connections = 16;
         config.downloads.directory = Some(dir.join("downloads"));
+        config.downloads.speed_limit_kbps = 512;
         config.tabs.sleeping_minutes = 45;
         config.tabs.vertical_tabs = true;
         config.tabs.split_view = true;
@@ -404,6 +410,7 @@ mod tests {
         let config: Config = serde_json::from_str(json).expect("parse partial config");
         assert_eq!(config.downloads.max_connections, 4);
         assert!(config.downloads.directory.is_none());
+        assert_eq!(config.downloads.speed_limit_kbps, 0);
         assert_eq!(config.locale.language, "en");
         assert_eq!(config.tabs.sleeping_minutes, 30);
         assert!(!config.tabs.vertical_tabs);
@@ -504,6 +511,27 @@ mod tests {
             Err(ConfigError::MaxConnectionsOutOfRange { found: 17, .. })
         ));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn speed_limit_kbps_defaults_to_zero_for_old_config_json() {
+        let json = r#"{"schema_version":1,"downloads":{"max_connections":4,"directory":null}}"#;
+        let config: Config = serde_json::from_str(json).expect("parse old downloads config");
+        assert_eq!(config.downloads.max_connections, 4);
+        assert_eq!(config.downloads.speed_limit_kbps, 0);
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn speed_limit_kbps_roundtrips_through_json() {
+        let mut config = Config::default();
+        config.downloads.speed_limit_kbps = 512;
+        let encoded = serde_json::to_string(&config).expect("serialize config");
+        assert!(encoded.contains(r#""speed_limit_kbps":512"#));
+        let decoded: Config = serde_json::from_str(&encoded).expect("parse config");
+        assert_eq!(decoded.downloads.speed_limit_kbps, 512);
+        assert_eq!(decoded, config);
+        assert!(decoded.validate().is_ok());
     }
 
     #[test]

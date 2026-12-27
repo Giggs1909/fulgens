@@ -121,3 +121,9 @@ settings-split-view = Split view
 settings-split-view-desc = Show two tabs side by side
 palette-action-vertical-tabs = Toggle vertical tabs
 palette-action-split-view = Toggle split view
+downloads-connections = Connections
+downloads-eta = ETA
+downloads-paste = Paste URL
+downloads-add-connections = Parallel connections
+settings-speed-limit = Download speed limit (KB/s, 0 = unlimited)
+settings-speed-limit-desc = Applies to every TurboDL download. 0 means no limit.

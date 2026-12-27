@@ -201,6 +201,14 @@
       </div>
       <form class="download-add" id="download-add-form" novalidate>
         <input class="text-input" id="download-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Paste a download URL" aria-label="Paste a download URL" data-i18n-placeholder="downloads_add_placeholder" data-i18n-label="downloads_add_placeholder">
+        <select class="select-input" id="download-connections" aria-label="Parallel connections" title="Parallel connections" data-i18n-label="downloads_add_connections">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="4">4</option>
+          <option value="8" selected>8</option>
+          <option value="16">16</option>
+        </select>
+        <button type="button" class="btn" id="download-paste" data-i18n="downloads_paste">Paste URL</button>
         <button type="submit" class="btn btn-primary" id="download-add-button" data-i18n="downloads_add">Add</button>
       </form>
       <div class="list" id="downloads-list"></div>
@@ -294,6 +302,16 @@
           <button type="button" class="btn" data-settings-action="sleep_tab" data-needs-tab data-i18n="settings_sleep_tab">Sleep this tab</button>
           <button type="button" class="btn" data-settings-action="close_tab" data-needs-tab data-i18n="settings_close_tab">Close this tab</button>
         </div>
+      </section>
+      <section class="card settings-section" aria-labelledby="settings-downloads-title">
+        <h3 id="settings-downloads-title" data-i18n="downloads_title">Downloads</h3>
+        <label class="setting-row speed-limit-row" for="speed-limit-input">
+          <span class="setting-copy">
+            <span class="setting-label" id="settings-speed-limit-label" data-i18n="settings_speed_limit">Download speed limit (KB/s, 0 = unlimited)</span>
+            <span class="setting-desc" id="settings-speed-limit-desc" data-i18n="settings_speed_limit_desc">Applies to every TurboDL download. 0 means no limit.</span>
+          </span>
+          <input class="text-input speed-limit-input" id="speed-limit-input" type="number" min="0" max="1048576" step="64" inputmode="numeric" value="0" aria-labelledby="settings-speed-limit-label" aria-describedby="settings-speed-limit-desc">
+        </label>
       </section>
       <section class="card settings-section" aria-labelledby="settings-privacy-title">
         <h3 id="settings-privacy-title" data-i18n="settings_privacy">Privacy</h3>

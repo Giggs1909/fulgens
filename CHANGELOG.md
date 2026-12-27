@@ -3,6 +3,43 @@
 Semua perubahan penting Fulgens dicatat di file ini. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [0.3.0-alpha.6] - 2026-12-27
+
+TurboDL download manager di shell desktop mendapat kontrol koneksi paralel per-download, limit kecepatan global, tombol paste URL, dan info speed/ETA/connections live, plus 6 key Fluent baru.
+
+### Added
+
+- **Koneksi paralel per-download**: selector `#download-connections` di panel Downloads (opsi `1`/`2`/`4`/`8`/`16`, default `8`). Command IPC `download_add` menerima field opsional `connections` (`{"cmd":"download_add","url":"...","connections":4}`); tanpa field itu fallback ke config `downloads.max_connections`. Nilai di-clamp ke `1..=MAX_CONNECTIONS` (16) di `App::download_add`.
+- **Limit kecepatan global**: input `#speed-limit-input` di panel Settings (KB/s, `0` = unlimited, clamp `0..=1_048_576`, disimpan saat blur/Enter). Command IPC `{"cmd":"set_speed_limit","kbps":512}`; nilai disimpan ke `config.downloads.speed_limit_kbps` (serde default `0` agar `config.json` lama tetap termuat) dan diterapkan ke TurboDL lewat `DownloadEngine::set_speed_limit` saat startup.
+- **Paste URL**: tombol `#download-paste` membaca clipboard (`readText`), hanya menerima URL `http`/`https`, fallback fokus/select input kalau clipboard tidak tersedia atau gagal; tidak ada crash.
+- **Info live di daftar Downloads**: tiap baris menampilkan kecepatan (`bytes_per_sec` + `/s`), ETA (`mm:ss` atau `h:mm:ss`, hanya saat status `running`), dan jumlah koneksi. Snapshot chrome mendapat field top-level `speed_limit_kbps`; tiap item download memuat `connections` dan `bytes_per_sec`.
+- **i18n**: 6 key Fluent baru &mdash; `downloads-connections`, `downloads-eta`, `downloads-paste`, `downloads-add-connections`, `settings-speed-limit`, `settings-speed-limit-desc` &mdash; di `locales/en/main.txt` dan `locales/id/main.txt`.
+- **Tes baru**: `download_add_command_parses_optional_connections`, `set_speed_limit_command_parses_kbps`, `download_view_exposes_connections_and_throughput` (root, `fulgens` 38 &rarr; 41), `speed_limit_kbps_defaults_to_zero_for_old_config_json`, dan `speed_limit_kbps_roundtrips_through_json` (`fulgens-core` 17 &rarr; 19). Total tes workspace: `fulgens` 41, `fulgens-core` 19, `fulgens-download` 32 + 2 doctest, `fulgens-shields` 21 + 1 doctest; `fmt`, `clippy -D warnings`, `node --check` bersih.
+
+### Changed
+
+- Versi dinaikkan ke `0.3.0-alpha.6`.
+- i18n naik dari 123 ke 129 key Fluent di `locales/en/main.txt` dan `locales/id/main.txt` (`I18N_KEYS` panjang 129).
+- Command palette tetap 23 aksi; tidak ada aksi palette baru.
+- Snapshot chrome bertambah field top-level `speed_limit_kbps`; tiap download membawa `connections` dan `bytes_per_sec`.
+
+### CI & distribusi
+
+- CI (`.github/workflows/ci.yml`) dan release workflow (`.github/workflows/release.yml`) untuk `v0.3.0-alpha.6` **belum dijalankan**; belum ada run id, hash, ukuran aset, atau ZIP alpha.6 yang bisa dicatat.
+- Manifest winget di `packaging/windows/winget/` masih dipatok ke `0.3.0-alpha.5` (`59aab5f5…`) dan baru bisa di-update setelah rilis alpha.6 menerbitkan ZIP baru (ambil sha256 dari aset `.sha256` rilis).
+- Fakta rilis `v0.3.0-alpha.5` (CI run `52071603812`/`52071607496`, release run `52071607489`, sha256 ZIP `59aab5f5…`) tetap berlaku untuk alpha.5 dan tidak berubah.
+
+### Known gaps
+
+- Ini build lokal alpha.6: `cargo test --workspace`, `fmt`, `clippy -D warnings`, dan `node --check` bersih di host Windows, tetapi UI baru (selector koneksi, input limit kecepatan, tombol paste, baris speed/ETA/connections) belum dites visual di WebView sungguhan.
+- Limit kecepatan global disimpan saat blur/Enter (bukan tiap ketikan); nilai di atas `1_048_576` KB/s di-clamp.
+- ETA dihitung per tick dari `bytes_per_sec` snapshot, jadi bisa naik-turun antar tick.
+- Koneksi paralel per-download dibatasi `1..=16` (`MAX_CONNECTIONS`); default selector `8`, fallback ke `downloads.max_connections` kalau `connections` tidak dikirim.
+- Alpha.6 belum melalui CI/release dan belum terbit; belum ada artefak alpha.6, dan winget masih pinned ke `v0.3.0-alpha.5`.
+- Masih belum: tab groups/workspaces, screenshot, history SQLite FTS, auto-update bertanda tangan (Ed25519), signing/notarization, aplikasi Android/iOS, rilis winget resmi (manifest masih dipatok ke `v0.3.0-alpha.5` dan belum disubmit ke winget-pkgs); artefak macOS/Linux belum pernah dijalankan langsung di mesinnya.
+- Intersep jaringan masih Windows/WebView2 saja; injeksi cosmetic berjalan setelah load (`PageLoadEvent::Finished`); `$redirect`/`$removeparam` belum diterapkan; `DownloadEngine` belum punya API hapus task.
+- HTTPS-only belum menulis ulang klik link in-page (TabNav).
+
 ## [0.3.0-alpha.5] - 2026-12-27
 
 Vertical tabs dan split view masuk ke shell desktop, plus 2 switch Settings dan 6 key Fluent baru.
@@ -272,6 +309,7 @@ Rilis alpha pertama yang bisa dipakai: shell desktop, Shields runtime, TurboDL, 
 - Build Windows memakai toolchain GNU dan butuh `WebView2Loader.dll` di samping `fulgens.exe`.
 - Signing, notarization, auto-update, dan paket Android/iOS belum ada.
 
+[0.3.0-alpha.6]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.6
 [0.3.0-alpha.5]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.5
 [0.3.0-alpha.4]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.4
 [0.3.0-alpha.3]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.3

@@ -121,3 +121,9 @@ settings-split-view = Tampilan belah
 settings-split-view-desc = Tampilkan dua tab berdampingan
 palette-action-vertical-tabs = Ganti tab vertikal
 palette-action-split-view = Ganti split view
+downloads-connections = Koneksi
+downloads-eta = Sisa waktu
+downloads-paste = Tempel URL
+downloads-add-connections = Koneksi paralel
+settings-speed-limit = Batas kecepatan unduhan (KB/s, 0 = tanpa batas)
+settings-speed-limit-desc = Berlaku untuk semua unduhan TurboDL. 0 berarti tanpa batas.

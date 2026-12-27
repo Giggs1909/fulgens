@@ -51,7 +51,8 @@ html.panel-open body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -687,6 +688,34 @@ html[data-theme="amoled"] .theme-icon-amoled {
   border-color: var(--accent);
 }
 
+.select-input {
+  flex: 0 0 auto;
+  width: 72px;
+  height: 36px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-1);
+  color: var(--text-1);
+  cursor: default;
+  transition: border-color var(--motion-fast) ease-out;
+}
+
+.select-input:hover {
+  border-color: color-mix(in srgb, var(--text-1) 22%, var(--border-subtle));
+}
+
+.select-input:focus-visible,
+.select-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.download-add .btn {
+  flex: 0 0 auto;
+}
+
 .item {
   display: flex;
   flex-direction: column;
@@ -959,6 +988,25 @@ html[data-theme="amoled"] .theme-icon-amoled {
 
 .switch-input:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--text-1) 26%, var(--border-subtle));
+}
+
+.speed-limit-row {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.speed-limit-row .setting-copy {
+  flex: 1 1 200px;
+}
+
+.speed-limit-input {
+  flex: 0 0 auto;
+  width: 112px;
+  height: 38px;
+  margin-left: auto;
+  padding: 0 10px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .settings-footer {
@@ -1472,7 +1520,11 @@ html[data-theme="amoled"] .theme-icon-amoled {
   }
 
   .download-add .text-input {
-    flex: 1 1 160px;
+    flex: 1 1 100%;
+  }
+
+  .download-add .btn {
+    flex: 1 1 auto;
   }
 
   .btn-row {
@@ -1741,7 +1793,7 @@ body.vertical-tabs .download-add {
 }
 
 body.vertical-tabs .download-add .text-input {
-  flex: 1 1 140px;
+  flex: 1 1 120px;
 }
 
 body.vertical-tabs .download-add .btn {

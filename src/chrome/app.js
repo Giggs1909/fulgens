@@ -87,6 +87,8 @@
 
   var downloadAddForm = byId("download-add-form");
   var downloadUrlInput = byId("download-url");
+  var downloadConnectionsSelect = byId("download-connections");
+  var downloadPasteButton = byId("download-paste");
   var downloadsOpenFolder = byId("downloads-open-folder");
   var downloadsList = byId("downloads-list");
   var downloadsEmpty = byId("downloads-empty");
@@ -108,6 +110,7 @@
   var settingsNeedsTab = Array.prototype.slice.call(document.querySelectorAll("#panel-settings [data-needs-tab]"));
   var settingsVersion = byId("settings-version");
   var httpsOnlyToggle = byId("https-only-toggle");
+  var speedLimitInput = byId("speed-limit-input");
   var verticalTabsToggle = byId("vertical-tabs-toggle");
   var splitViewToggle = byId("split-view-toggle");
   var clearDataButton = byId("clear-data");
@@ -154,6 +157,7 @@
     focusActiveOnUpdate: false,
     panel: "none",
     httpsOnly: true,
+    speedLimitKbps: 0,
     verticalTabs: false,
     splitView: false,
     libraryTab: "bookmarks",
@@ -221,6 +225,16 @@
     }
     if (index === 0) return Math.round(bytes) + " B";
     return (bytes >= 100 ? bytes.toFixed(0) : bytes.toFixed(1)) + " " + units[index];
+  }
+
+  function formatEta(seconds) {
+    var total = Math.max(0, Math.ceil(Number(seconds) || 0));
+    var pad = function (value) { return value < 10 ? "0" + value : String(value); };
+    var hours = Math.floor(total / 3600);
+    var minutes = Math.floor((total % 3600) / 60);
+    var secs = total % 60;
+    if (hours > 0) return hours + ":" + pad(minutes) + ":" + pad(secs);
+    return pad(minutes) + ":" + pad(secs);
   }
 
   function hostFromUrl(url) {
@@ -350,6 +364,7 @@
     var out = [];
     raw.forEach(function (item) {
       if (!item || typeof item !== "object") return;
+      var conn = Number(item.connections);
       out.push({
         id: item.id,
         file_name: typeof item.file_name === "string" ? item.file_name : "",
@@ -358,6 +373,7 @@
         downloaded: toBytes(item.downloaded),
         total: toBytes(item.total),
         bytes_per_sec: toBytes(item.bytes_per_sec),
+        connections: isFinite(conn) && conn > 0 ? conn : 0,
         error: typeof item.error === "string" ? item.error : ""
       });
     });
@@ -1024,8 +1040,19 @@
     else if (item.downloaded > 0) sizeText = formatBytes(item.downloaded);
     else sizeText = "\u2014";
     meta.appendChild(el("span", "meta-size", sizeText));
-    if (stateName === "running" && item.bytes_per_sec > 0) {
-      meta.appendChild(el("span", "meta-speed", formatBytes(item.bytes_per_sec) + "/s"));
+    if (stateName === "running" || stateName === "paused") {
+      if (item.bytes_per_sec > 0) {
+        meta.appendChild(el("span", "meta-speed", formatBytes(item.bytes_per_sec) + "/s"));
+      }
+      if (stateName === "running" && item.total > 0 && item.downloaded < item.total && item.bytes_per_sec > 0) {
+        var remaining = Math.ceil((item.total - item.downloaded) / item.bytes_per_sec);
+        if (isFinite(remaining) && remaining > 0) {
+          meta.appendChild(el("span", "meta-eta", t("downloads_eta", "ETA") + " " + formatEta(remaining)));
+        }
+      }
+      if (item.connections > 0) {
+        meta.appendChild(el("span", "meta-connections", t("downloads_connections", "Connections") + " " + item.connections));
+      }
     }
     row.appendChild(meta);
 
@@ -1262,6 +1289,9 @@
       button.disabled = !hasTab;
     });
     httpsOnlyToggle.checked = state.httpsOnly !== false;
+    if (document.activeElement !== speedLimitInput) {
+      speedLimitInput.value = String(state.speedLimitKbps);
+    }
     verticalTabsToggle.checked = state.verticalTabs === true;
     splitViewToggle.checked = state.splitView === true;
     var version = state.snapshot.version;
@@ -1363,9 +1393,31 @@
       downloadUrlInput.focus();
       return;
     }
-    send({ cmd: "download_add", url: url });
+    var connections = parseInt(downloadConnectionsSelect.value, 10) || 8;
+    send({ cmd: "download_add", url: url, connections: connections });
     downloadUrlInput.value = "";
     downloadUrlInput.focus();
+  });
+
+  downloadPasteButton.addEventListener("click", function () {
+    var focusForManualPaste = function () {
+      downloadUrlInput.focus();
+      downloadUrlInput.select();
+    };
+    var applyClipboard = function (text) {
+      var value = typeof text === "string" ? text.trim() : "";
+      if (/^https?:\/\//i.test(value)) downloadUrlInput.value = value;
+      focusForManualPaste();
+    };
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+        navigator.clipboard.readText().then(applyClipboard, focusForManualPaste);
+        return;
+      }
+    } catch (error) {
+      // Clipboard reads can throw synchronously when permission is denied.
+    }
+    focusForManualPaste();
   });
 
   downloadsOpenFolder.addEventListener("click", function () {
@@ -1446,6 +1498,13 @@
     var enabled = httpsOnlyToggle.checked === true;
     state.httpsOnly = enabled;
     send({ cmd: "set_https_only", enabled: enabled });
+  });
+
+  speedLimitInput.addEventListener("change", function () {
+    var value = Math.max(0, Math.min(1048576, parseInt(speedLimitInput.value, 10) || 0));
+    state.speedLimitKbps = value;
+    speedLimitInput.value = String(value);
+    send({ cmd: "set_speed_limit", kbps: value });
   });
 
   verticalTabsToggle.addEventListener("change", function () {
@@ -1913,6 +1972,10 @@
     if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.tabs)) return;
     state.snapshot = snapshot;
     state.httpsOnly = snapshot.https_only !== false;
+    var speedLimit = Number(snapshot.speed_limit_kbps);
+    state.speedLimitKbps = isFinite(speedLimit) && speedLimit > 0
+      ? Math.min(1048576, Math.floor(speedLimit))
+      : 0;
     state.verticalTabs = snapshot.vertical_tabs === true;
     state.splitView = snapshot.split_view === true;
     state.downloads = normalizeDownloads(snapshot.downloads);

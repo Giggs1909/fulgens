@@ -20,7 +20,9 @@ use fulgens_core::config::Config;
 use fulgens_core::i18n::{I18n, Locale};
 use fulgens_core::paths;
 use fulgens_core::theme::{ThemeName, ThemeTokens};
-use fulgens_download::{DownloadEngine, DownloadRequest, DownloadSnapshot, DownloadStatus};
+use fulgens_download::{
+    DownloadEngine, DownloadRequest, DownloadSnapshot, DownloadStatus, MAX_CONNECTIONS,
+};
 use fulgens_shields::{CosmeticResult, ShieldLevel, ShieldsRuntime};
 use serde::{Deserialize, Serialize};
 use tao::dpi::LogicalSize;
@@ -62,6 +64,8 @@ const ZOOM_MAX: f64 = 3.0;
 const ZOOM_STEP: f64 = 0.1;
 /// How often the background ticker asks the shell to push download progress.
 const DOWNLOAD_TICK: Duration = Duration::from_millis(600);
+/// Upper bound for `downloads.speed_limit_kbps` (1 GiB/s).
+const MAX_SPEED_LIMIT_KBPS: u32 = 1_048_576;
 
 const CSP: &str = "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'";
 
@@ -76,7 +80,7 @@ const LOGO_PNG: &[u8] = include_bytes!("../assets/fulgens-128.png");
 
 /// Every Fluent key shipped in `locales/*/main.txt`. The chrome snapshot
 /// exposes the same keys with `-` replaced by `_`.
-const I18N_KEYS: [&str; 123] = [
+const I18N_KEYS: [&str; 129] = [
     "app-name",
     "tab-new",
     "tab-close",
@@ -200,6 +204,12 @@ const I18N_KEYS: [&str; 123] = [
     "settings-split-view-desc",
     "palette-action-vertical-tabs",
     "palette-action-split-view",
+    "downloads-connections",
+    "downloads-eta",
+    "downloads-paste",
+    "downloads-add-connections",
+    "settings-speed-limit",
+    "settings-speed-limit-desc",
 ];
 
 fn main() {
@@ -746,6 +756,7 @@ struct DownloadView {
     downloaded: u64,
     total: Option<u64>,
     bytes_per_sec: u64,
+    connections: u8,
     error: String,
 }
 
@@ -759,6 +770,7 @@ impl DownloadView {
             downloaded: snapshot.downloaded,
             total: snapshot.total,
             bytes_per_sec: snapshot.bytes_per_sec,
+            connections: snapshot.connections,
             error: snapshot.error.clone().unwrap_or_default(),
         }
     }
@@ -1075,6 +1087,11 @@ enum ChromeCommand {
     RefreshShields,
     DownloadAdd {
         url: String,
+        #[serde(default)]
+        connections: Option<u8>,
+    },
+    SetSpeedLimit {
+        kbps: u32,
     },
     OpenDownloadsDir,
     DownloadAction {
@@ -1154,6 +1171,7 @@ struct Snapshot<'a> {
     panel: Panel,
     shields: ShieldsView,
     downloads: Vec<DownloadView>,
+    speed_limit_kbps: u32,
     bookmarks: &'a [LinkEntry],
     history: &'a [LinkEntry],
     closed: &'a [LinkEntry],
@@ -1342,6 +1360,9 @@ impl App {
         let library = load_library_file(&library_path);
         let downloads_dir = data_dir.join("downloads");
         let downloads = DownloadEngine::new(data_dir.join("turbo-dl"));
+        if config.downloads.speed_limit_kbps > 0 {
+            downloads.set_speed_limit(u64::from(config.downloads.speed_limit_kbps) * 1024);
+        }
         let shields = Arc::new(Mutex::new(ShieldsRuntime::new(data_dir.clone())));
         let tick_active = Arc::new(AtomicBool::new(false));
         {
@@ -1660,6 +1681,15 @@ impl App {
         }
     }
 
+    /// Persists the global TurboDL speed limit in KiB/s (`0` = unlimited).
+    fn set_speed_limit(&mut self, kbps: u32) {
+        let kbps = kbps.min(MAX_SPEED_LIMIT_KBPS);
+        self.config.downloads.speed_limit_kbps = kbps;
+        self.save_config();
+        self.downloads.set_speed_limit(u64::from(kbps) * 1024);
+        self.push_snapshot();
+    }
+
     fn set_https_only(&mut self, enabled: bool) {
         self.config.privacy.https_only = enabled;
         self.save_config();
@@ -1888,7 +1918,7 @@ impl App {
         self.tick_active.store(active, Ordering::Relaxed);
     }
 
-    fn download_add(&mut self, url: &str) {
+    fn download_add(&mut self, url: &str, connections: Option<u8>) {
         let Some(url) = parse_download_url(url) else {
             eprintln!("fulgens: ignoring download URL without an explicit http(s) scheme");
             return;
@@ -1900,9 +1930,11 @@ impl App {
             );
             return;
         }
+        let wanted = connections.unwrap_or(self.config.downloads.max_connections);
+        let n = wanted.clamp(1, MAX_CONNECTIONS);
         match self
             .downloads
-            .enqueue(DownloadRequest::new(url, self.downloads_dir.clone()))
+            .enqueue(DownloadRequest::new(url, self.downloads_dir.clone()).with_connections(n))
         {
             Ok(id) => {
                 self.removed_downloads.remove(&id);
@@ -2040,6 +2072,7 @@ impl App {
             panel: self.panel,
             shields: self.shields_view(),
             downloads: self.download_views(),
+            speed_limit_kbps: self.config.downloads.speed_limit_kbps,
             bookmarks: &self.bookmarks,
             history: &self.history,
             closed: &self.closed_tabs,
@@ -2199,7 +2232,8 @@ impl App {
             ChromeCommand::SetPanel { panel } => self.set_panel(panel),
             ChromeCommand::SetShieldLevel { host, level } => self.set_shield_level(&host, level),
             ChromeCommand::RefreshShields => self.refresh_shields(),
-            ChromeCommand::DownloadAdd { url } => self.download_add(&url),
+            ChromeCommand::DownloadAdd { url, connections } => self.download_add(&url, connections),
+            ChromeCommand::SetSpeedLimit { kbps } => self.set_speed_limit(kbps),
             ChromeCommand::OpenDownloadsDir => self.open_downloads_dir(),
             ChromeCommand::DownloadAction { id, action } => self.download_action(&id, &action),
             ChromeCommand::SetTheme { theme } => self.set_theme(&theme),
@@ -2714,6 +2748,73 @@ mod tests {
     }
 
     #[test]
+    fn download_add_command_parses_optional_connections() {
+        let with_connections = serde_json::from_str::<ChromeCommand>(
+            r#"{"cmd":"download_add","url":"https://example.com/big.iso","connections":4}"#,
+        )
+        .expect("download_add with connections");
+        match with_connections {
+            ChromeCommand::DownloadAdd { url, connections } => {
+                assert_eq!(url, "https://example.com/big.iso");
+                assert_eq!(connections, Some(4));
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+
+        let legacy = serde_json::from_str::<ChromeCommand>(
+            r#"{"cmd":"download_add","url":"https://example.com/big.iso"}"#,
+        )
+        .expect("download_add without connections");
+        match legacy {
+            ChromeCommand::DownloadAdd { url, connections } => {
+                assert_eq!(url, "https://example.com/big.iso");
+                assert_eq!(connections, None);
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn set_speed_limit_command_parses_kbps() {
+        let command =
+            serde_json::from_str::<ChromeCommand>(r#"{"cmd":"set_speed_limit","kbps":256}"#)
+                .expect("set speed limit");
+        assert!(matches!(
+            command,
+            ChromeCommand::SetSpeedLimit { kbps: 256 }
+        ));
+    }
+
+    #[test]
+    fn download_view_exposes_connections_and_throughput() {
+        let snapshot = DownloadSnapshot {
+            id: "dl-0001".to_owned(),
+            url: "https://example.com/big.iso".to_owned(),
+            final_url: Some("https://cdn.example.com/big.iso".to_owned()),
+            file_name: "big.iso".to_owned(),
+            directory: "C:\\Downloads".to_owned(),
+            path: "C:\\Downloads\\big.iso".to_owned(),
+            state: DownloadStatus::Downloading,
+            downloaded: 512,
+            total: Some(4096),
+            progress: Some(0.125),
+            bytes_per_sec: 1024,
+            connections: 6,
+            error: None,
+            segments: Vec::new(),
+            created_at_unix: 1,
+            updated_at_unix: 2,
+        };
+        let view = DownloadView::from_snapshot(&snapshot);
+        assert_eq!(view.connections, 6);
+        assert_eq!(view.bytes_per_sec, 1024);
+        assert_eq!(view.state, "running");
+        let value = serde_json::to_value(&view).expect("serialize download view");
+        assert_eq!(value["connections"], serde_json::json!(6));
+        assert_eq!(value["bytes_per_sec"], serde_json::json!(1024));
+    }
+
+    #[test]
     fn history_push_dedupes_moves_to_front_and_caps() {
         let mut history = Vec::new();
         assert!(push_history_entry(&mut history, "https://a.test/", "A"));
@@ -2932,6 +3033,7 @@ mod tests {
                 updated: None,
             },
             downloads: Vec::new(),
+            speed_limit_kbps: 0,
             bookmarks: &[],
             history: &[],
             closed: &[],
@@ -2941,6 +3043,7 @@ mod tests {
         assert_eq!(value["https_only"], serde_json::json!(false));
         assert_eq!(value["vertical_tabs"], serde_json::json!(false));
         assert_eq!(value["split_view"], serde_json::json!(false));
+        assert_eq!(value["speed_limit_kbps"], serde_json::json!(0));
     }
 
     #[test]
@@ -2963,6 +3066,7 @@ mod tests {
                 updated: None,
             },
             downloads: Vec::new(),
+            speed_limit_kbps: 512,
             bookmarks: &[],
             history: &[],
             closed: &[],
@@ -2971,6 +3075,7 @@ mod tests {
         let value = serde_json::to_value(&snapshot).expect("serialize snapshot");
         assert_eq!(value["vertical_tabs"], serde_json::json!(true));
         assert_eq!(value["split_view"], serde_json::json!(true));
+        assert_eq!(value["speed_limit_kbps"], serde_json::json!(512));
     }
 
     #[test]
@@ -3080,7 +3185,7 @@ mod tests {
 
     #[test]
     fn i18n_key_table_lists_every_chrome_string_once() {
-        assert_eq!(I18N_KEYS.len(), 123);
+        assert_eq!(I18N_KEYS.len(), 129);
         let unique: HashSet<&str> = I18N_KEYS.into_iter().collect();
         assert_eq!(unique.len(), I18N_KEYS.len());
     }
