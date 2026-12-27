@@ -1,4 +1,4 @@
-# Distribusi & Signing Resmi — Ailurus
+# Distribusi & Signing Resmi — Fulgens
 
 > Permintaan "instalasi bypass supaya tidak repot memindai" **tidak bisa dan tidak akan** dilakukan
 > lewat bypass keamanan (SMARTSCREEN, Gatekeeper, Play Protect, App Review). Yang legit adalah
@@ -36,9 +36,9 @@ Semua build berasal dari satu repo greenfield dengan CI matrix: fmt, clippy, tes
 ### macOS
 1. **Developer ID** + **notarization**: butuh Apple Developer Program ($99/tahun).
    - `codesign --deep --force --options runtime --sign "Developer ID Application: ..."`
-   - `xcrun notarytool submit Ailurus.dmg --keychain-profile ... --wait`
-   - `xcrun stapler staple Ailurus.dmg`
-   - Verifikasi: `spctl -a -vvv -t install Ailurus.dmg` &rarr; accepted.
+   - `xcrun notarytool submit Fulgens.dmg --keychain-profile ... --wait`
+   - `xcrun stapler staple Fulgens.dmg`
+   - Verifikasi: `spctl -a -vvv -t install Fulgens.dmg` &rarr; accepted.
 2. **Mac App Store** (opsional): sandbox wajib (entitlements), packaging Xcode, update hanya via MAS,
    review Apple. Cocok sebagai kanal kedua.
 3. Hardened Runtime + entitlements minimal; tidak ada disable-library-validation kecuali perlu.

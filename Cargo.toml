@@ -1,14 +1,14 @@
 [package]
-name = "ailurus"
+name = "fulgens"
 version = "0.3.0-alpha.1"
 edition = "2024"
 license = "MPL-2.0"
-description = "Ailurus — a lightweight Rust browser with Shields, TurboDL, and a magnetic UI"
-repository = "https://github.com/Giggs1909/ailurus"
-default-run = "ailurus"
+description = "Fulgens — a lightweight Rust browser with Shields, TurboDL, and a magnetic UI"
+repository = "https://github.com/Giggs1909/fulgens"
+default-run = "fulgens"
 
 [workspace]
-members = ["crates/ailurus-core", "crates/ailurus-shields", "crates/ailurus-download"]
+members = ["crates/fulgens-core", "crates/fulgens-shields", "crates/fulgens-download"]
 resolver = "3"
 
 [workspace.package]
@@ -24,9 +24,9 @@ thiserror = "2"
 url = "2"
 
 [dependencies]
-ailurus-core = { path = "crates/ailurus-core" }
-ailurus-shields = { path = "crates/ailurus-shields" }
-ailurus-download = { path = "crates/ailurus-download" }
+fulgens-core = { path = "crates/fulgens-core" }
+fulgens-shields = { path = "crates/fulgens-shields" }
+fulgens-download = { path = "crates/fulgens-download" }
 tao = "0.38.0"
 wry = "0.58.2"
 serde = { workspace = true }

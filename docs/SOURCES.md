@@ -2,7 +2,7 @@
 
 Riset ini dilakukan 26 Desember 2026. Semua angka versi/stars adalah snapshot saat itu dan bisa berubah.
 
-Ailurus adalah proyek **greenfield**: tidak ada basis kode lama yang dilanjutkan. Tabel di bawah adalah
+Fulgens adalah proyek **greenfield**: tidak ada basis kode lama yang dilanjutkan. Tabel di bawah adalah
 referensi eksternal &mdash; dependency open source berlisensi kompatibel, kandidat engine yang dievaluasi,
 dan inspirasi fitur/UX. Tidak ada kode proprietary atau copyleft yang disalin ke repo ini.
 
@@ -10,7 +10,7 @@ dan inspirasi fitur/UX. Tidak ada kode proprietary atau copyleft yang disalin ke
 
 | Repo / crate | Lisensi | Versi | Dipakai untuk |
 | --- | --- | --- | --- |
-| [`brave/adblock-rust`](https://github.com/brave/adblock-rust) | MPL-2.0 | crate `adblock` **0.14.0** (crates.io, 22 Des 2026); Rust edition 2024 | **Dependency langsung** `ailurus-shields` sejak hari pertama |
+| [`brave/adblock-rust`](https://github.com/brave/adblock-rust) | MPL-2.0 | crate `adblock` **0.14.0** (crates.io, 22 Des 2026); Rust edition 2024 | **Dependency langsung** `fulgens-shields` sejak hari pertama |
 
 - Workspace: package root `adblock` + member `js` (binding WASM/JS) + `fuzz`.
 - Fitur: network blocking, cosmetic filtering, resource replacement, hosts syntax, uBO syntax extensions,

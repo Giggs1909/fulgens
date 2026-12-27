@@ -126,7 +126,7 @@ mod tests {
     use super::*;
 
     const EN_KEYS: [(&str, &str); 3] = [
-        ("app-name", "Ailurus"),
+        ("app-name", "Fulgens"),
         ("omnibox-placeholder", "Search or enter address"),
         (
             "start-hint",
@@ -135,7 +135,7 @@ mod tests {
     ];
 
     const ID_KEYS: [(&str, &str); 3] = [
-        ("app-name", "Ailurus"),
+        ("app-name", "Fulgens"),
         ("omnibox-placeholder", "Cari atau masukkan alamat"),
         (
             "start-hint",

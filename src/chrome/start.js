@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var THEME_STORAGE_KEY = "ailurus-theme";
+  var THEME_STORAGE_KEY = "fulgens-theme";
   var THEMES = ["dark", "light", "amoled"];
 
   function applyTheme(theme) {

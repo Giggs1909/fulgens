@@ -1,4 +1,4 @@
-//! Ailurus desktop shell: one tao window, a chrome WebView, and one child WebView per tab.
+//! Fulgens desktop shell: one tao window, a chrome WebView, and one child WebView per tab.
 
 #![cfg_attr(
     all(not(debug_assertions), target_os = "windows"),
@@ -11,10 +11,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use ailurus_core::config::Config;
-use ailurus_core::i18n::{I18n, Locale};
-use ailurus_core::paths;
-use ailurus_core::theme::{ThemeName, ThemeTokens};
+use fulgens_core::config::Config;
+use fulgens_core::i18n::{I18n, Locale};
+use fulgens_core::paths;
+use fulgens_core::theme::{ThemeName, ThemeTokens};
 use serde::{Deserialize, Serialize};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -26,9 +26,9 @@ use wry::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, He
 use wry::http::{Request, Response, StatusCode};
 use wry::{NewWindowResponse, PageLoadEvent, Rect, WebView, WebViewBuilder};
 
-const APP_NAME: &str = "Ailurus";
-const CHROME_URL: &str = "ailurus://localhost/index.html";
-const START_URL: &str = "ailurus://localhost/start.html";
+const APP_NAME: &str = "Fulgens";
+const CHROME_URL: &str = "fulgens://localhost/index.html";
+const START_URL: &str = "fulgens://localhost/start.html";
 const SEARCH_ENDPOINT: &str = "https://duckduckgo.com/";
 
 /// Logical height of the chrome WebView: 40px tab strip + 41px toolbar.
@@ -49,8 +49,8 @@ const APP_JS: &str = include_str!("chrome/app.js");
 const START_TEMPLATE: &str = include_str!("chrome/start.html");
 const START_CSS: &str = include_str!("chrome/start.css");
 const START_JS: &str = include_str!("chrome/start.js");
-const APP_ICON_PNG: &[u8] = include_bytes!("../assets/ailurus-256.png");
-const LOGO_PNG: &[u8] = include_bytes!("../assets/ailurus-128.png");
+const APP_ICON_PNG: &[u8] = include_bytes!("../assets/fulgens-256.png");
+const LOGO_PNG: &[u8] = include_bytes!("../assets/fulgens-128.png");
 
 /// Every Fluent key shipped in `locales/*/main.ftl`.
 const I18N_KEYS: [&str; 11] = [
@@ -69,7 +69,7 @@ const I18N_KEYS: [&str; 11] = [
 
 fn main() {
     if let Err(err) = run() {
-        eprintln!("ailurus: fatal: {err}");
+        eprintln!("fulgens: fatal: {err}");
         std::process::exit(1);
     }
 }
@@ -132,7 +132,7 @@ fn load_icon() -> Option<Icon> {
     let image = match image::load_from_memory(APP_ICON_PNG) {
         Ok(image) => image.to_rgba8(),
         Err(err) => {
-            eprintln!("ailurus: failed to decode the window icon: {err}");
+            eprintln!("fulgens: failed to decode the window icon: {err}");
             return None;
         }
     };
@@ -140,7 +140,7 @@ fn load_icon() -> Option<Icon> {
     match Icon::from_rgba(image.into_raw(), width, height) {
         Ok(icon) => Some(icon),
         Err(err) => {
-            eprintln!("ailurus: failed to build the window icon: {err}");
+            eprintln!("fulgens: failed to build the window icon: {err}");
             None
         }
     }
@@ -155,14 +155,14 @@ fn load_config(path: &Path) -> Config {
                 && let Err(err) = config.save(path)
             {
                 eprintln!(
-                    "ailurus: failed to write default config to {}: {err}",
+                    "fulgens: failed to write default config to {}: {err}",
                     path.display()
                 );
             }
             config
         }
         Err(err) => {
-            eprintln!("ailurus: ignoring invalid config {}: {err}", path.display());
+            eprintln!("fulgens: ignoring invalid config {}: {err}", path.display());
             Config::default()
         }
     }
@@ -173,11 +173,11 @@ fn load_config(path: &Path) -> Config {
 // ---------------------------------------------------------------------------
 
 /// wry only applies its Windows custom-protocol workaround to `with_url`, not to
-/// `load_url`, so callers rewrite `ailurus://` URLs themselves when targeting WebView2.
+/// `load_url`, so callers rewrite `fulgens://` URLs themselves when targeting WebView2.
 #[cfg(target_os = "windows")]
 fn to_wry_url(url: &str) -> String {
-    match url.strip_prefix("ailurus://") {
-        Some(rest) => format!("http://ailurus.{rest}"),
+    match url.strip_prefix("fulgens://") {
+        Some(rest) => format!("http://fulgens.{rest}"),
         None => url.to_owned(),
     }
 }
@@ -191,7 +191,7 @@ fn to_wry_url(url: &str) -> String {
 #[cfg(target_os = "windows")]
 fn from_wry_url(url: &str) -> String {
     let lower = url.to_ascii_lowercase();
-    for prefix in ["http://ailurus.", "https://ailurus."] {
+    for prefix in ["http://fulgens.", "https://fulgens."] {
         if !lower.starts_with(prefix) {
             continue;
         }
@@ -201,7 +201,7 @@ fn from_wry_url(url: &str) -> String {
         {
             let tail = &rest["localhost".len()..];
             if tail.is_empty() || tail.starts_with(['/', '?', '#', ':']) {
-                return format!("ailurus://localhost{tail}");
+                return format!("fulgens://localhost{tail}");
             }
         }
     }
@@ -217,7 +217,7 @@ fn from_wry_url(url: &str) -> String {
 fn is_chrome_url(url: &str) -> bool {
     match Url::parse(url) {
         Ok(parsed) => {
-            parsed.scheme() == "ailurus"
+            parsed.scheme() == "fulgens"
                 && parsed.host_str() == Some("localhost")
                 && matches!(parsed.path(), "/" | "/index.html")
         }
@@ -265,7 +265,7 @@ fn resolve_input(raw: &str) -> Option<String> {
         return None;
     }
     let lower = input.to_ascii_lowercase();
-    for scheme in ["http://", "https://", "ailurus://", "about:", "file://"] {
+    for scheme in ["http://", "https://", "fulgens://", "about:", "file://"] {
         if lower.starts_with(scheme) {
             if input.len() > scheme.len()
                 && let Ok(url) = Url::parse(input)
@@ -290,7 +290,7 @@ fn resolve_input(raw: &str) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
-// Built-in pages (ailurus:// custom protocol)
+// Built-in pages (fulgens:// custom protocol)
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy)]
@@ -432,7 +432,7 @@ fn serve(state: &ServeState, path: &str) -> Response<Cow<'static, [u8]>> {
             "application/json; charset=utf-8",
             Cow::Owned(locale_json(state.locale)),
         ),
-        "/ailurus-128.png" => static_response("image/png", Cow::Borrowed(LOGO_PNG)),
+        "/fulgens-128.png" => static_response("image/png", Cow::Borrowed(LOGO_PNG)),
         _ => not_found(),
     }
 }
@@ -466,7 +466,7 @@ fn is_restorable_url(url: &str) -> bool {
     match Url::parse(url) {
         Ok(parsed) => match parsed.scheme() {
             "http" | "https" => parsed.host().is_some(),
-            "ailurus" => parsed.host_str() == Some("localhost"),
+            "fulgens" => parsed.host_str() == Some("localhost"),
             "about" => true,
             _ => false,
         },
@@ -499,7 +499,7 @@ fn load_session(path: &Path) -> (Vec<String>, usize) {
             Some(session) => session,
             None => {
                 eprintln!(
-                    "ailurus: session file {} has no restorable tabs; starting fresh",
+                    "fulgens: session file {} has no restorable tabs; starting fresh",
                     path.display()
                 );
                 fallback()
@@ -508,7 +508,7 @@ fn load_session(path: &Path) -> (Vec<String>, usize) {
         Err(err) if err.kind() == io::ErrorKind::NotFound => fallback(),
         Err(err) => {
             eprintln!(
-                "ailurus: failed to read session file {}: {err}; starting fresh",
+                "fulgens: failed to read session file {}: {err}; starting fresh",
                 path.display()
             );
             fallback()
@@ -657,7 +657,7 @@ fn build_chrome(
         .with_url(to_wry_url(CHROME_URL))
         .with_bounds(chrome_rect(width))
         .with_visible(true)
-        .with_custom_protocol("ailurus".into(), move |_webview_id, request| {
+        .with_custom_protocol("fulgens".into(), move |_webview_id, request| {
             serve_request(&server, &request)
         })
         .with_ipc_handler(move |request: Request<String>| {
@@ -684,7 +684,7 @@ fn build_tab(
         .with_url(to_wry_url(url))
         .with_bounds(bounds)
         .with_visible(visible)
-        .with_custom_protocol("ailurus".into(), move |_webview_id, request| {
+        .with_custom_protocol("fulgens".into(), move |_webview_id, request| {
             serve_request(&server, &request)
         })
         .with_navigation_handler(move |raw| {
@@ -744,7 +744,7 @@ impl App {
         for url in urls {
             match self.create_tab(url, false) {
                 Ok(id) => ids.push(id),
-                Err(err) => eprintln!("ailurus: failed to restore tab for {url}: {err}"),
+                Err(err) => eprintln!("fulgens: failed to restore tab for {url}: {err}"),
             }
         }
         if ids.is_empty() {
@@ -774,7 +774,7 @@ impl App {
             return;
         };
         if let Err(err) = self.chrome.set_bounds(chrome_rect(width)) {
-            eprintln!("ailurus: failed to resize the chrome WebView: {err}");
+            eprintln!("fulgens: failed to resize the chrome WebView: {err}");
         }
         if height <= CHROME_HEIGHT {
             return;
@@ -782,7 +782,7 @@ impl App {
         if let Some(tab) = self.active_tab()
             && let Err(err) = tab.webview.set_bounds(content_rect(width, height))
         {
-            eprintln!("ailurus: failed to resize tab {}: {err}", tab.id);
+            eprintln!("fulgens: failed to resize tab {}: {err}", tab.id);
         }
     }
 
@@ -795,7 +795,7 @@ impl App {
             let visible = tab.id == id;
             if let Err(err) = tab.webview.set_visible(visible) {
                 eprintln!(
-                    "ailurus: failed to toggle visibility of tab {}: {err}",
+                    "fulgens: failed to toggle visibility of tab {}: {err}",
                     tab.id
                 );
             }
@@ -804,7 +804,7 @@ impl App {
         if let Some(tab) = self.active_tab()
             && let Err(err) = tab.webview.focus()
         {
-            eprintln!("ailurus: failed to focus tab {}: {err}", tab.id);
+            eprintln!("fulgens: failed to focus tab {}: {err}", tab.id);
         }
     }
 
@@ -838,7 +838,7 @@ impl App {
         self.activate(id);
         // Hand focus back to the chrome so the start page's omnibox takes input right away.
         if let Err(err) = self.chrome.focus() {
-            eprintln!("ailurus: failed to focus the chrome WebView: {err}");
+            eprintln!("fulgens: failed to focus the chrome WebView: {err}");
         }
         self.save_session();
         self.push_snapshot();
@@ -864,7 +864,7 @@ impl App {
                 Some(next_id) => self.activate(next_id),
                 None => match self.create_tab(START_URL, false) {
                     Ok(new_id) => self.activate(new_id),
-                    Err(err) => eprintln!("ailurus: failed to create a replacement tab: {err}"),
+                    Err(err) => eprintln!("fulgens: failed to create a replacement tab: {err}"),
                 },
             }
         }
@@ -883,13 +883,13 @@ impl App {
             return;
         };
         if let Err(err) = tab.webview.load_url(&to_wry_url(&url)) {
-            eprintln!("ailurus: failed to navigate tab {} to {url}: {err}", tab.id);
+            eprintln!("fulgens: failed to navigate tab {} to {url}: {err}", tab.id);
             return;
         }
         tab.url = url;
         tab.loading = true;
         if let Err(err) = tab.webview.focus() {
-            eprintln!("ailurus: failed to focus tab {}: {err}", tab.id);
+            eprintln!("fulgens: failed to focus tab {}: {err}", tab.id);
         }
         self.push_snapshot();
         self.save_session();
@@ -900,7 +900,7 @@ impl App {
             return;
         };
         if let Err(err) = action(&tab.webview) {
-            eprintln!("ailurus: {name} failed for tab {}: {err}", tab.id);
+            eprintln!("fulgens: {name} failed for tab {}: {err}", tab.id);
         }
     }
 
@@ -921,7 +921,7 @@ impl App {
         }
         if let Err(err) = self.config.save(&self.config_path) {
             eprintln!(
-                "ailurus: failed to save config to {}: {err}",
+                "fulgens: failed to save config to {}: {err}",
                 self.config_path.display()
             );
         }
@@ -959,13 +959,13 @@ impl App {
         let json = match serde_json::to_string(&snapshot) {
             Ok(json) => json,
             Err(err) => {
-                eprintln!("ailurus: failed to serialize the chrome snapshot: {err}");
+                eprintln!("fulgens: failed to serialize the chrome snapshot: {err}");
                 return;
             }
         };
-        let script = format!("window.__ailurus && window.__ailurus.update({json});");
+        let script = format!("window.__fulgens && window.__fulgens.update({json});");
         if let Err(err) = self.chrome.evaluate_script(&script) {
-            eprintln!("ailurus: failed to push the snapshot to chrome: {err}");
+            eprintln!("fulgens: failed to push the snapshot to chrome: {err}");
         }
     }
 
@@ -990,7 +990,7 @@ impl App {
         let session = SessionFile { active, urls };
         if let Err(err) = write_session_file(&self.session_path, &session) {
             eprintln!(
-                "ailurus: failed to save session to {}: {err}",
+                "fulgens: failed to save session to {}: {err}",
                 self.session_path.display()
             );
         }
@@ -1046,7 +1046,7 @@ impl App {
         let command: ChromeCommand = match serde_json::from_str(payload) {
             Ok(command) => command,
             Err(err) => {
-                eprintln!("ailurus: ignoring invalid chrome command: {err}");
+                eprintln!("fulgens: ignoring invalid chrome command: {err}");
                 return;
             }
         };
@@ -1054,7 +1054,7 @@ impl App {
             ChromeCommand::Ready => self.push_snapshot(),
             ChromeCommand::NewTab => {
                 if let Err(err) = self.open_new_tab() {
-                    eprintln!("ailurus: failed to open a new tab: {err}");
+                    eprintln!("fulgens: failed to open a new tab: {err}");
                 }
             }
             ChromeCommand::CloseTab { id } => self.close_tab(id),
@@ -1087,7 +1087,7 @@ mod tests {
             .unwrap_or(0);
         let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         std::env::temp_dir().join(format!(
-            "ailurus-shell-{label}-{}-{nanos}-{seq}",
+            "fulgens-shell-{label}-{}-{nanos}-{seq}",
             std::process::id()
         ))
     }
@@ -1126,8 +1126,8 @@ mod tests {
             Some("http://example.com/a?b=1#c")
         );
         assert_eq!(
-            resolve_input("ailurus://localhost/start.html").as_deref(),
-            Some("ailurus://localhost/start.html")
+            resolve_input("fulgens://localhost/start.html").as_deref(),
+            Some("fulgens://localhost/start.html")
         );
         assert_eq!(resolve_input("about:blank").as_deref(), Some("about:blank"));
         assert_eq!(
@@ -1202,10 +1202,10 @@ mod tests {
 
     #[test]
     fn wry_url_helpers_roundtrip_internal_urls() {
-        let internal = "ailurus://localhost/start.html";
+        let internal = "fulgens://localhost/start.html";
         let wry_url = to_wry_url(internal);
         #[cfg(target_os = "windows")]
-        assert_eq!(wry_url, "http://ailurus.localhost/start.html");
+        assert_eq!(wry_url, "http://fulgens.localhost/start.html");
         #[cfg(not(target_os = "windows"))]
         assert_eq!(wry_url, internal);
         assert_eq!(from_wry_url(&wry_url), internal);
@@ -1215,33 +1215,33 @@ mod tests {
         #[cfg(target_os = "windows")]
         {
             assert_eq!(
-                from_wry_url("http://ailurus.localhost"),
-                "ailurus://localhost"
+                from_wry_url("http://fulgens.localhost"),
+                "fulgens://localhost"
             );
             assert_eq!(
-                from_wry_url("https://AILURUS.localhost/i18n.json?x=1"),
-                "ailurus://localhost/i18n.json?x=1"
+                from_wry_url("https://FULGENS.localhost/i18n.json?x=1"),
+                "fulgens://localhost/i18n.json?x=1"
             );
             assert_eq!(
-                from_wry_url("http://ailurus.localhost.evil.test/"),
-                "http://ailurus.localhost.evil.test/"
+                from_wry_url("http://fulgens.localhost.evil.test/"),
+                "http://fulgens.localhost.evil.test/"
             );
             assert_eq!(
-                from_wry_url("http://ailurus.localhostx/"),
-                "http://ailurus.localhostx/"
+                from_wry_url("http://fulgens.localhostx/"),
+                "http://fulgens.localhostx/"
             );
         }
     }
 
     #[test]
     fn is_chrome_url_allows_only_the_bundled_chrome_document() {
-        assert!(is_chrome_url("ailurus://localhost/index.html"));
-        assert!(is_chrome_url("ailurus://localhost/"));
-        assert!(is_chrome_url("ailurus://localhost/index.html?theme=dark"));
-        assert!(!is_chrome_url("ailurus://localhost/start.html"));
-        assert!(!is_chrome_url("ailurus://localhost/app.js"));
-        assert!(!is_chrome_url("ailurus://evil.test/index.html"));
-        assert!(!is_chrome_url("http://ailurus.localhost/index.html"));
+        assert!(is_chrome_url("fulgens://localhost/index.html"));
+        assert!(is_chrome_url("fulgens://localhost/"));
+        assert!(is_chrome_url("fulgens://localhost/index.html?theme=dark"));
+        assert!(!is_chrome_url("fulgens://localhost/start.html"));
+        assert!(!is_chrome_url("fulgens://localhost/app.js"));
+        assert!(!is_chrome_url("fulgens://evil.test/index.html"));
+        assert!(!is_chrome_url("http://fulgens.localhost/index.html"));
         assert!(!is_chrome_url("https://example.com/"));
         assert!(!is_chrome_url("not a url"));
     }
@@ -1282,7 +1282,7 @@ mod tests {
             ("/start.js", "text/javascript; charset=utf-8"),
             ("/theme.css", "text/css; charset=utf-8"),
             ("/i18n.json", "application/json; charset=utf-8"),
-            ("/ailurus-128.png", "image/png"),
+            ("/fulgens-128.png", "image/png"),
         ] {
             let response = serve(&state, path);
             assert_eq!(response.status(), StatusCode::OK, "{path}");
@@ -1297,7 +1297,7 @@ mod tests {
             );
             assert!(!response.body().is_empty(), "{path}");
         }
-        let logo = serve(&state, "/ailurus-128.png");
+        let logo = serve(&state, "/fulgens-128.png");
         assert_eq!(logo.body().as_ref(), LOGO_PNG);
 
         let missing = serve(&state, "/nope.html");
@@ -1373,7 +1373,7 @@ mod tests {
 
         let en: serde_json::Value =
             serde_json::from_slice(&locale_json(Locale::En)).expect("valid i18n.json");
-        assert_eq!(en["app-name"], "Ailurus");
+        assert_eq!(en["app-name"], "Fulgens");
         assert_eq!(en["untitled"], "Untitled");
         assert_eq!(en["theme-toggle"], "Toggle theme");
         assert_eq!(en["start-tagline"], "Fast, private, light.");
@@ -1388,10 +1388,10 @@ mod tests {
                 "javascript:alert(1)",
                 "file:///etc/passwd",
                 "",
-                "ailurus://localhost/start.html",
+                "fulgens://localhost/start.html",
                 "about:blank",
                 "http://example.org/x",
-                "ailurus://evil.test/x"
+                "fulgens://evil.test/x"
             ]
         });
         let bytes = serde_json::to_vec(&fixture).expect("serialize fixture");
@@ -1400,7 +1400,7 @@ mod tests {
             urls,
             vec![
                 "https://example.com/",
-                "ailurus://localhost/start.html",
+                "fulgens://localhost/start.html",
                 "about:blank",
                 "http://example.org/x"
             ]
@@ -1436,7 +1436,7 @@ mod tests {
         let path = dir.join("nested").join("session.json");
         let urls = vec![
             "https://example.com/".to_owned(),
-            "ailurus://localhost/start.html".to_owned(),
+            "fulgens://localhost/start.html".to_owned(),
         ];
         let session = SessionFile {
             active: 1,
@@ -1501,6 +1501,6 @@ mod tests {
         assert!(CHROME_TEMPLATE.contains("role=\"tablist\""));
         assert!(START_TEMPLATE.contains("href=\"theme.css\""));
         assert!(START_TEMPLATE.contains("src=\"start.js\""));
-        assert!(START_TEMPLATE.contains("src=\"ailurus-128.png\""));
+        assert!(START_TEMPLATE.contains("src=\"fulgens-128.png\""));
     }
 }

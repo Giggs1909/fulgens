@@ -1,4 +1,4 @@
-app-name = Ailurus
+app-name = Fulgens
 tab-new = Tab baru
 tab-close = Tutup tab
 untitled = Tanpa judul

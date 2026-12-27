@@ -1,4 +1,4 @@
-//! Design tokens for the three Ailurus themes (see `docs/UI_UX.md` §2).
+//! Design tokens for the three Fulgens themes (see `docs/UI_UX.md` §2).
 
 use serde::{Deserialize, Serialize};
 

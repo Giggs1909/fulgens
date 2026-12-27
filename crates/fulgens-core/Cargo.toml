@@ -1,13 +1,14 @@
 [package]
-name = "ailurus-download"
+name = "fulgens-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "TurboDL segmented download engine core for Ailurus"
+description = "Core state, config schema, theme tokens, and i18n for Fulgens"
 
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-sha2 = "0.10"
-sanitize-filename = "0.5"
+fluent = "0.17"
+fluent-bundle = "0.16"
+unic-langid = "0.9"

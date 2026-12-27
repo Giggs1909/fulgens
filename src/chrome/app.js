@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var START_URL = "ailurus://localhost/start.html";
+  var START_URL = "fulgens://localhost/start.html";
   var THEMES = ["dark", "light", "amoled"];
 
   var tabsEl = document.getElementById("tabs");
@@ -34,7 +34,7 @@
     try {
       window.ipc.postMessage(JSON.stringify(command));
     } catch (error) {
-      console.error("ailurus: failed to send command", error);
+      console.error("fulgens: failed to send command", error);
     }
   }
 
@@ -98,7 +98,7 @@
     if (themeLink) themeLink.href = "theme.css?theme=" + encodeURIComponent(theme);
     try {
       // Built-in pages (the start page) listen for this to reload theme.css live.
-      window.localStorage.setItem("ailurus-theme", theme);
+      window.localStorage.setItem("fulgens-theme", theme);
     } catch (error) {
       // Storage may be unavailable; built-in pages then pick the theme up on reload.
     }
@@ -440,6 +440,6 @@
     state.focusActiveOnUpdate = false;
   }
 
-  window.__ailurus = Object.freeze({ update: update });
+  window.__fulgens = Object.freeze({ update: update });
   send({ cmd: "ready" });
 })();

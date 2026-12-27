@@ -1,11 +1,11 @@
-# UI/UX — Ailurus Design Language
+# UI/UX — Fulgens Design Language
 
 > Tujuan: chrome yang **hidup tapi tenang** &mdash; magnetic, responsif, aksesibel, dan jelas bukan
 > hasil template AI. Satu aksen besar, sisanya netral. Tidak ada dekorasi tanpa fungsi.
 
 ## 1. Identitas & rasa
 
-- Nama: **Ailurus** (red panda). Maskot: wajah red panda realistis (lihat `assets/ailurus-512.png`) &mdash;
+- Nama: **Fulgens** (red panda). Maskot: wajah red panda realistis (lihat `assets/fulgens-512.png`) &mdash;
   cute untuk ikon, serius untuk UI.
 - Rasa: **Calm precision + playful warmth**. Apple-like polish (spacing, tipografi) + Brave-like privacy
   confidence + Arc/Linearity-style sidebar focus. Bukan "cyberpunk neon", bukan "AI gradient".
@@ -117,7 +117,7 @@ proximity glow dimatikan; tetap ada feedback fokus dan state.
 - **Sidebar vertikal**: daftar tab dengan judul + domain, group collapsible, workspace switcher di atas.
 - **Settings**: 2 kolom (kiri navigasi kategori, kanan konten), max width 880 px; search settings.
 - **Halaman built-in**: start (logo kecil + search + shortcut tiles, tanpa news feed), history, bookmarks,
-  downloads, shields stats, error page (`ailurus://error`), offline page.
+  downloads, shields stats, error page (`fulgens://error`), offline page.
 - **Dialog/konfirmasi**: hanya untuk aksi destruktif; teks tombol spesifik ("Delete 3 downloads", bukan "OK").
 - **Toast**: pojok kanan bawah, 4 s, satu aksi, tidak menumpuk lebih dari 2.
 
@@ -184,7 +184,7 @@ Semua shortcut bisa diubah di Settings &rarr; Shortcuts; tampilkan conflict warn
 
 ## 12. Mobile
 
-- Android: Material 3 dengan palet Ailurus (Surface = Obsidian/Graphite, accent Fur Orange);
+- Android: Material 3 dengan palet Fulgens (Surface = Obsidian/Graphite, accent Fur Orange);
   bottom app bar + 5 aksi utama; tab switcher grid model kartu; swipe address bar untuk tab;
   download notification dengan progress (TurboDL).
 - iOS: navigasi SF/HIG, bottom bar dengan blursystem material (native), tab switcher; WKWebView;

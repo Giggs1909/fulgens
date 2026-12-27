@@ -1,4 +1,4 @@
-app-name = Ailurus
+app-name = Fulgens
 tab-new = New tab
 tab-close = Close tab
 untitled = Untitled

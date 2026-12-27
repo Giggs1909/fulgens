@@ -1,7 +1,7 @@
-//! Shields content blocker for Ailurus.
+//! Shields content blocker for Fulgens.
 //!
 //! Wraps the `adblock` engine (network blocking + cosmetic resources) and adds
-//! Ailurus' per-site shield levels (`Off` / `Relaxed` / `Standard` / `Strict`).
+//! Fulgens' per-site shield levels (`Off` / `Relaxed` / `Standard` / `Strict`).
 //!
 //! The engine is rebuilt from all lists added so far whenever
 //! [`Shields::add_filter_list`] is called, so callers should batch list loads

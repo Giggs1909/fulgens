@@ -1,6 +1,6 @@
-# Fitur Ailurus — Spesifikasi Target Greenfield
+# Fitur Fulgens — Spesifikasi Target Greenfield
 
-Dokumen ini adalah spesifikasi fitur target Ailurus v1.0 yang dibangun **dari nol**. Setiap baris adalah
+Dokumen ini adalah spesifikasi fitur target Fulgens v1.0 yang dibangun **dari nol**. Setiap baris adalah
 kebutuhan yang harus diimplementasikan di repo baru, plus dari browser/download manager mana idenya
 diambil &mdash; **ide, bukan kode proprietary/copyleft**.
 
@@ -15,26 +15,26 @@ diambil &mdash; **ide, bukan kode proprietary/copyleft**.
 | Tabs | Pinned, groups, vertical tab strip, drag reorder, sleeping tabs/memory saver, split view, session restore, closed-tab history (cap 25) | Workspaces "Lairs" |
 | Navigasi | Omnibox + autocomplete (history/bookmarks), bangs, paste-and-go, command palette, tab search, shortcuts | Tanpa trending search dari server |
 | Konten | Reader mode, find-in-page, zoom per-host, HTTPS-only, GPC, screenshot + print lintas OS (5 OS) | DevTools via WebView OS di desktop |
-| Tema | Token Ailurus: Obsidian/Graphite/Fur Orange/Ember/Cream/Maroon; dark default, light, AMOLED, accent | `prefers-reduced-motion`; WCAG 2.2 AA |
+| Tema | Token Fulgens: Obsidian/Graphite/Fur Orange/Ember/Cream/Maroon; dark default, light, AMOLED, accent | `prefers-reduced-motion`; WCAG 2.2 AA |
 | i18n | Fluent (`.ftl`), mulai `en` + `id`, semua string chrome/halaman built-in | Siap RTL |
 | Mobile | Android: Kotlin + Material 3, JNI ke Rust; iOS: SwiftUI + WKWebView + xcframework | Shields + TurboDL + tab sync lokal (backup) |
 | Distribusi | Windows MSIX/Store + EXE Authenticode + winget; macOS Developer ID notarized + MAS opsional; Linux Flatpak/Snap/deb/rpm/AppImage/AUR; Android AAB (Play) + APK; iOS TestFlight/App Store | Semua lewat jalur resmi, tanpa bypass |
 | Update | Signed auto-update Ed25519 + channel stable/beta; Sparkle 2 di macOS | Store/package manager di kanal masing-masing |
 | Privasi | Tanpa telemetry default; crash report opt-in; clear-on-exit; cookie policy per site; private tabs | Config schema v1 segar, tanpa data lama |
 
-## 2. Matriks fitur Ailurus
+## 2. Matriks fitur Fulgens
 
 | # | Fitur | Prioritas | Effort | Fase | Sumber ide |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Greenfield bootstrap: Cargo workspace (`ailurus`, `ailurus-core`, `ailurus-shields`, `ailurus-download`, `ailurus-platform`), CI skeleton, config schema v1 | P0 | M | 1 | Arsitektur sendiri |
+| 1 | Greenfield bootstrap: Cargo workspace (`fulgens`, `fulgens-core`, `fulgens-shields`, `fulgens-download`, `fulgens-platform`), CI skeleton, config schema v1 | P0 | M | 1 | Arsitektur sendiri |
 | 2 | Shell desktop: `tao` 0.38 + chrome webview + child webview per tab + omnibox dasar + IPC JSON | P0 | L | 1 | wry/tao docs |
-| 3 | `adblock` 0.14.0 di `ailurus-shields` + golden test suite | P0 | S | 2 | Brave |
+| 3 | `adblock` 0.14.0 di `fulgens-shields` + golden test suite | P0 | S | 2 | Brave |
 | 4 | Network Shields Windows (`WebResourceRequested`), macOS (`WKContentRuleList`), Linux (WebKitGTK filter store) | P0 | L | 2 | WebView2/WebKit docs |
-| 5 | Network Shields Android (`shouldInterceptRequest` + JNI) & iOS (`WKContentRuleList`) lewat `ailurus-shields` | P0 | L | 2/5 | Brave iOS/Android |
+| 5 | Network Shields Android (`shouldInterceptRequest` + JNI) & iOS (`WKContentRuleList`) lewat `fulgens-shields` | P0 | L | 2/5 | Brave iOS/Android |
 | 6 | Filter list updater otomatis + status di UI (ETag/Last-Modified, last updated, jumlah rule) | P0 | M | 2 | Brave / uBO |
 | 7 | Per-site Shields panel: Off/Relaxed/Standard/Strict, breakdown ads/trackers/scripts/frames/cookies | P1 | M | 2 | Brave / Tor Browser |
 | 8 | TurboDL engine: HTTP Range multi-koneksi (8 default, maks 16), dynamic split, queue | P0 | L | 3 | IDM/FDM/Motrix/Gopeed |
-| 9 | Resume tahan crash (journal `.ailurus/dl/*.json`, validasi If-Range/ETag/Last-Modified, SHA-256 opsional) | P0 | M | 3 | IDM/aria2 |
+| 9 | Resume tahan crash (journal `.fulgens/dl/*.json`, validasi If-Range/ETag/Last-Modified, SHA-256 opsional) | P0 | M | 3 | IDM/aria2 |
 | 10 | Speed limiter, pause/resume, retry exponential, fallback single-stream | P1 | M | 3 | IDM/FDM |
 | 11 | Browser handoff: cookie/referer/UA webview &harr; download; menu konteks "Download with TurboDL" | P0 | M | 3 | IDM/FDM |
 | 12 | Download UI: progress, speed/ETA, antrean, kategori, search, buka folder, paste URL | P0 | M | 3 | IDM/Motrix |
@@ -49,7 +49,7 @@ diambil &mdash; **ide, bukan kode proprietary/copyleft**.
 | 21 | Opsi Tor mode (Arti, opt-in per tab) | P2 | L | pasca | Tor Browser |
 | 22 | Screenshot + print lintas OS (macOS/Linux/Android/iOS) | P1 | M | 4 | Firefox/Edge |
 | 23 | i18n Fluent (en, id) untuk semua halaman built-in & menu | P0 | M | 1 | Firefox |
-| 24 | Tema Ailurus (token, light/dark/AMOLED, accent) + `prefers-reduced-motion` | P0 | M | 1 | Sistem desain sendiri |
+| 24 | Tema Fulgens (token, light/dark/AMOLED, accent) + `prefers-reduced-motion` | P0 | M | 1 | Sistem desain sendiri |
 | 25 | Signed auto-updater (Ed25519) + channel stable/beta | P1 | L | 5 | Brave/Chrome |
 | 26 | CI build universal + rilis bertanda tangan + SBOM | P1 | L | 5 | Arsitektur sendiri |
 | 27 | Windows MSIX (Store) + winget; macOS notarized DMG; Flatpak/Flathub; AAB (Play); iOS TestFlight | P1 | L | 5 |  |
@@ -79,7 +79,7 @@ Yang dipelajari dari IDM, FDM, Motrix, Gopeed, aria2, lalu ditulis dari nol dala
    alihkan ke koneksi baru (limit 16). Hanya jika server `Accept-Ranges: bytes`.
 2. **Server probe**: `HEAD` atau `GET Range: bytes=0-0` untuk `Content-Length`, `ETag`, `Last-Modified`,
    `Content-Disposition`. Kalau server tidak range &rarr; single stream mode.
-3. **Resume journal**: tulis state segmen + validator di `.ailurus/dl/<id>.json` secara atomik
+3. **Resume journal**: tulis state segmen + validator di `.fulgens/dl/<id>.json` secara atomik
    (temp + rename). Saat resume, kirim `If-Range`; kalau `200` bukan `206` &rarr; restart file.
 4. **File preallocation** sparse + tulis paralel di tiap offset (`seek` + `write`), merge dilakukan di file yang sama.
 5. **Integrasi browser**: handoff URL final, cookies (per site), `Referer`, `User-Agent` dari webview,
@@ -114,5 +114,5 @@ memahami perilaku.
 - CSP ketat di halaman built-in (`chrome.html`, settings, history) dan tidak ada remote script.
 - Auto-update dengan tanda tangan Ed25519; gagal verifikasi = tolak.
 - Minimal permission Android/iOS; iOS App Privacy "Data Not Collected"; Play Data Safety sesuai.
-- `ailurus-shields` tidak pernah mengirim URL/history ke server; list updater hanya mengunduh daftar statik.
+- `fulgens-shields` tidak pernah mengirim URL/history ke server; list updater hanya mengunduh daftar statik.
 - SBOM + `cargo audit`/`cargo deny` + Dependabot di CI.

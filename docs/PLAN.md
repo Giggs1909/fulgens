@@ -1,10 +1,10 @@
-# Master Plan — Ailurus
+# Master Plan — Fulgens
 
 > Status: PLAN (pre-code) · Proyek greenfield: dibangun dari nol · Lisensi: MPL-2.0
 
 ## 1. Ringkasan eksekutif
 
-Ailurus adalah browser **Rust-first** untuk Windows, macOS, Linux, Android, dan iOS yang dirancang dan
+Fulgens adalah browser **Rust-first** untuk Windows, macOS, Linux, Android, dan iOS yang dirancang dan
 ditulis **dari nol** (greenfield). Idenya mengambil pola terbaik dari browser dan download manager yang
 sudah ada, lalu menyatukannya dalam satu produk yang ringan, cepat, privat, dan enak dipakai:
 
@@ -16,10 +16,10 @@ sudah ada, lalu menyatukannya dalam satu produk yang ringan, cepat, privat, dan 
 - **Vivaldi / Arc / Zen** &rarr; command palette, spaces/workspaces, sidebar focus.
 - **IDM / FDM / Motrix / Gopeed / aria2** &rarr; download manager multi-koneksi, resume, queue, media sniffing.
 
-Ailurus adalah **proyek baru dari nol**: tidak ada basis kode lama yang dilanjutkan, di-fork, atau
-diimpor. Seluruh kode aplikasi (root binary `ailurus`, crate `ailurus-core`, `ailurus-shields`,
-`ailurus-download`, `ailurus-platform`, aplikasi Android Kotlin, aplikasi iOS SwiftUI) ditulis dari awal
-di repo baru `Giggs1909/ailurus`, dengan config schema baru dan pipeline rilis baru. Referensi dari
+Fulgens adalah **proyek baru dari nol**: tidak ada basis kode lama yang dilanjutkan, di-fork, atau
+diimpor. Seluruh kode aplikasi (root binary `fulgens`, crate `fulgens-core`, `fulgens-shields`,
+`fulgens-download`, `fulgens-platform`, aplikasi Android Kotlin, aplikasi iOS SwiftUI) ditulis dari awal
+di repo baru `Giggs1909/fulgens`, dengan config schema baru dan pipeline rilis baru. Referensi dari
 proyek lain hanya dipakai sebagai **dependency open source berlisensi kompatibel** atau **inspirasi
 fitur/UX** &mdash; bukan salinan kode.
 
@@ -39,14 +39,14 @@ signing/store review.
 5. **Resmi dan legal.** Installer ditandatangani, paket masuk store resmi, lisensi bersih, SBOM tersedia.
 6. **Tenang dan jelas.** Anti AI-slop: tidak ada gradient ungu, emoji, glass di mana-mana, atau badge meaningless.
 7. **Greenfield, bukan tempelan.** Setiap crate, config schema, dan pipeline rilis dirancang untuk
-   Ailurus sejak commit pertama; tidak ada jalur kompatibilitas data aplikasi lain di v1.0.
+   Fulgens sejak commit pertama; tidak ada jalur kompatibilitas data aplikasi lain di v1.0.
 
 ## 3. Keputusan engine — ADR-001
 
 | Track | Backend | Berat | Situs/DRM | Ekstensi | Rust? | Platform | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **A** | System WebView (WebView2 / WKWebView / WebKitGTK / Android WebView) + Rust core | Kecil (shell ~10&ndash;15 MB) | Bagus mengikuti engine OS; Widevine tergantung OS/runtime | Tidak ada (kecuali built-in/market internal) | Core Rust, UI web | 5 OS | **Dipilih untuk v0.x &rarr; v1.0** |
-| **B** | Chromium/CEF embed (mis. CEF atau `tauri-runtime-cef`) | Berat (100&ndash;250 MB) | Paling lengkap, DRM & ekstensi Chrome | Ya | C++ dominan | Desktop | Opsional: "**Ailurus Compat Pack**" kalau Track A tidak cukup; build terpisah, nanti |
+| **B** | Chromium/CEF embed (mis. CEF atau `tauri-runtime-cef`) | Berat (100&ndash;250 MB) | Paling lengkap, DRM & ekstensi Chrome | Ya | C++ dominan | Desktop | Opsional: "**Fulgens Compat Pack**" kalau Track A tidak cukup; build terpisah, nanti |
 | **C** | Servo 0.9 (`servo` crate, embed API WIP) | Sedang | Belum paritas; Discord/GitHub bisa rusak | Tidak | Ya | Desktop/Android | **Spike riset saja**, bukan v1 |
 
 Catatan riset (26 Des 2026):
@@ -112,7 +112,7 @@ build terpisah, bukan mengganti Track A.
 - Bypass code signing, store review, atau SmartScreen.
 - Menyalin penuh source code Firefox/Chromium ke dalam repo ini.
 - Crypto wallet, reward token, AI sidebar, VPN berbayar, news feed, affiliate shopping.
-- Menjadikan codebase browser lain sebagai basis, fork, atau kelanjutan Ailurus.
+- Menjadikan codebase browser lain sebagai basis, fork, atau kelanjutan Fulgens.
 
 ## 5. Risiko & mitigasi
 
@@ -146,7 +146,7 @@ build terpisah, bukan mengganti Track A.
 ## 7. Open questions
 
 1. **Budget signing**: siap bayar Apple Developer ($99/thn) dan Azure Artifact Signing (~$9.99/bln) atau OV cert ($150&ndash;300/thn)?
-2. **Nama repo & brand**: `Giggs1909/ailurus` public, default branch `main`, lisensi MPL-2.0.
+2. **Nama repo & brand**: `Giggs1909/fulgens` public, default branch `main`, lisensi MPL-2.0.
 3. **Track B timing**: kapan "Compat Pack" (CEF/Chromium) dijadwalkan? Rekomendasi: setelah v1.0 Track A stabil.
 4. **Mobile strategy**: Android/iOS dibangun setelah desktop v0.5, atau paralel? Rekomendasi: desktop dulu, mobile di Fase 5.
 5. **Urutan rilis publik pertama**: GitHub Releases (beta bertanda tangan) dulu, atau langsung submit ke store setelah `0.9.0-rc`?
@@ -154,13 +154,13 @@ build terpisah, bukan mengganti Track A.
 
 ## 8. Langkah berikut sesudah plan ini
 
-1. Seed repo baru `Giggs1909/ailurus` dengan dokumen ini, brand assets, dan `LICENSE` (MPL-2.0).
-2. Bootstrap Cargo workspace dari nol: root package `ailurus` + crate `ailurus-core`,
-   `ailurus-shields`, `ailurus-download`, `ailurus-platform`.
+1. Seed repo baru `Giggs1909/fulgens` dengan dokumen ini, brand assets, dan `LICENSE` (MPL-2.0).
+2. Bootstrap Cargo workspace dari nol: root package `fulgens` + crate `fulgens-core`,
+   `fulgens-shields`, `fulgens-download`, `fulgens-platform`.
 3. Bangun shell desktop: window `tao` 0.38, chrome WebView (HTML/CSS/JS bundled, CSP `default-src 'self'`),
    child WebView per tab, IPC JSON, omnibox dasar.
-4. Implementasi `ailurus-shields` (`adblock` 0.14.0) + network layer di kelima OS.
-5. Implementasi `ailurus-download` (HTTP Range, resume, queue) + UI downloads.
+4. Implementasi `fulgens-shields` (`adblock` 0.14.0) + network layer di kelima OS.
+5. Implementasi `fulgens-download` (HTTP Range, resume, queue) + UI downloads.
 6. UI dengan token di `docs/UI_UX.md` (vertical tabs, command palette, sleeping tabs) + i18n Fluent `en` + `id`.
 7. Siapkan rilis bertanda tangan + auto-updater.
 8. Publikasikan build pertama di GitHub Releases.

@@ -1,4 +1,4 @@
-//! TurboDL core for Ailurus: segmented download planning, crash-safe journal,
+//! TurboDL core for Fulgens: segmented download planning, crash-safe journal,
 //! filename sanitization, and SHA-256 verification.
 //!
 //! This crate is pure logic today (no network runtime). The HTTP Range worker
@@ -345,7 +345,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let dir = std::env::temp_dir().join(format!(
-            "ailurus-download-test-{tag}-{}-{nanos}",
+            "fulgens-download-test-{tag}-{}-{nanos}",
             std::process::id()
         ));
         fs::create_dir_all(&dir).unwrap();

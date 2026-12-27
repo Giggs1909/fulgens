@@ -1,6 +1,6 @@
-# Third-Party Notices — Ailurus
+# Third-Party Notices — Fulgens
 
-Ailurus adalah proyek greenfield (dibangun dari nol) yang dilisensikan di bawah **Mozilla Public
+Fulgens adalah proyek greenfield (dibangun dari nol) yang dilisensikan di bawah **Mozilla Public
 License 2.0** (lihat `LICENSE`). Dokumen ini mendata komponen pihak ketiga yang direncanakan/dipakai,
 lisensi, dan atribusinya. Daftar final dan teks lisensi lengkap akan dihasilkan otomatis
 (`cargo about`/`cargo deny`) pada setiap rilis.

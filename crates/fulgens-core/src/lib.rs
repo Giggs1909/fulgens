@@ -1,4 +1,4 @@
-//! Core state for Ailurus: configuration, paths, theme tokens, and localization.
+//! Core state for Fulgens: configuration, paths, theme tokens, and localization.
 
 pub mod config;
 pub mod i18n;

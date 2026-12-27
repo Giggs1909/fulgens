@@ -1,18 +1,18 @@
 <div align="center">
-  <img src="assets/ailurus-512.png" alt="Ailurus" width="132" height="132">
-  <h1>Ailurus</h1>
+  <img src="assets/fulgens-512.png" alt="Fulgens" width="132" height="132">
+  <h1>Fulgens</h1>
   <p><strong>Browser Rust yang ringan, cepat, dan punya cakar.</strong><br>
   Shields di semua OS &middot; TurboDL &middot; UI magnetik yang tenang &middot; 5 OS.</p>
 </div>
 
-> **Status: PLAN (pre-code, greenfield).** Ailurus dirancang dan dibangun **dari nol** sebagai proyek
+> **Status: PLAN (pre-code, greenfield).** Fulgens dirancang dan dibangun **dari nol** sebagai proyek
 > Rust baru; repo ini adalah benihnya: master plan, arsitektur, spesifikasi fitur, riset sumber, dan
 > aset brand. Tidak ada basis kode lama yang dilanjutkan, di-fork, atau diimpor &mdash; seluruh kode
-> ditulis dari awal di repo baru `Giggs1909/ailurus`.
+> ditulis dari awal di repo baru `Giggs1909/fulgens`.
 
-## Kenapa Ailurus?
+## Kenapa Fulgens?
 
-*Ailurus fulgens* = nama latin **red panda**. Filosofinya: kecil, lincah, dan punya cakar (Shields) &mdash;
+*Fulgens fulgens* = nama latin **red panda**. Filosofinya: kecil, lincah, dan punya cakar (Shields) &mdash;
 bukan binatang terbesar di hutan, tapi yang paling efisien.
 
 | Pilar | Isi |
@@ -41,7 +41,7 @@ bukan binatang terbesar di hutan, tapi yang paling efisien.
 
 1. **Track A (dipilih untuk v0.x &rarr; v1.0): WebView shell + Rust core** &mdash; `tao` 0.38 + `wry` 0.58+
    (WebView2 / WKWebView / WebKitGTK / Android WebView) + `adblock` 0.14.0 sebagai engine Shields +
-   crate Rust baru (`ailurus-core`, `ailurus-shields`, `ailurus-download`, `ailurus-platform`).
+   crate Rust baru (`fulgens-core`, `fulgens-shields`, `fulgens-download`, `fulgens-platform`).
    Ukuran kecil, maintenance rendah, kompatibilitas situs mengikuti engine OS.
 2. **Track B (opsional, "Compat Pack"): Chromium/CEF embed** &mdash; kalau butuh ekstensi Chrome, Widevine/DRM,
    dan request interception yang seragam. Berat (100&ndash;250 MB) dan beban patch besar; build terpisah, nanti.
@@ -61,7 +61,7 @@ Detail lengkap + trade-off di [docs/PLAN.md](docs/PLAN.md) dan [docs/ARCHITECTUR
 | Cream | `#F6EDE3` | Teks utama dark / muka red panda |
 | Maroon | `#3A1512` | Eye mask / elemen dekoratif brand |
 
-Icon: [`assets/ailurus-512.png`](assets/ailurus-512.png), PNG 16&ndash;512, [`assets/ailurus.ico`](assets/ailurus.ico), [`assets/ailurus.svg`](assets/ailurus.svg) (wrapper gambar).
+Icon: [`assets/fulgens-512.png`](assets/fulgens-512.png), PNG 16&ndash;512, [`assets/fulgens.ico`](assets/fulgens.ico), [`assets/fulgens.svg`](assets/fulgens.svg) (wrapper gambar).
 
 ## Lisensi
 

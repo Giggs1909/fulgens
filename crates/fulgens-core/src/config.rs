@@ -1,4 +1,4 @@
-//! Versioned configuration schema (v1) for Ailurus.
+//! Versioned configuration schema (v1) for Fulgens.
 
 use std::fs;
 use std::io;
@@ -312,7 +312,7 @@ mod tests {
             .unwrap_or(0);
         let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         std::env::temp_dir().join(format!(
-            "ailurus-core-{label}-{}-{nanos}-{seq}",
+            "fulgens-core-{label}-{}-{nanos}-{seq}",
             std::process::id()
         ))
     }

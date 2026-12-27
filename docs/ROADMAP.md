@@ -1,4 +1,4 @@
-# Roadmap — Ailurus
+# Roadmap — Fulgens
 
 > Asumsi tim: 1 developer full-time + kontributor lepas, AI-assisted. ETA untuk tim 3&ndash;4 orang
 > sekitar 40&ndash;50% lebih cepat. Semua tanggal target relatif terhadap mulai Fase 1. Proyek dimulai
@@ -23,20 +23,20 @@
   manager, UI stack Rust, kebijakan distribusi.
 - [x] Tulis PLAN, FEATURES, ARCHITECTURE, UI_UX, ROADMAP, SOURCES, DISTRIBUTION, THIRD_PARTY_NOTICES.
 - [x] Brand asset: icon SVG + PNG + ICO.
-- [x] Seed repo baru `Giggs1909/ailurus` dengan dokumen + brand (belum ada kode aplikasi).
+- [x] Seed repo baru `Giggs1909/fulgens` dengan dokumen + brand (belum ada kode aplikasi).
 - Exit criteria: repo public baru ada, dokumen lengkap, icon valid, lisensi MPL-2.0, zero kode lama terbawa.
 
 ## Fase 1 &mdash; Greenfield bootstrap & Fondasi (Minggu 1&ndash;3) → `0.3.0-alpha`
 
 Deliverable:
-- Cargo workspace dari nol: root package `ailurus` + member `ailurus-core`, `ailurus-shields`
-  (skeleton API), `ailurus-download` (skeleton), `ailurus-platform` (opsional: path + single-instance
-  `Local\AilurusSingleInstance`).
+- Cargo workspace dari nol: root package `fulgens` + member `fulgens-core`, `fulgens-shields`
+  (skeleton API), `fulgens-download` (skeleton), `fulgens-platform` (opsional: path + single-instance
+  `Local\FulgensSingleInstance`).
 - Shell desktop: window `tao` 0.38 + chrome WebView (HTML/CSS/JS bundled, CSP `default-src 'self'`) +
   child WebView per tab (`wry` 0.58+) + IPC JSON + omnibox dasar (URL/search, enter, paste-and-go) +
   navigasi back/forward/reload.
 - Config schema v1 baru: `schema_version: 1`, versioned, divalidasi ketat, default lengkap ditulis saat
-  first-run ke `%APPDATA%\Ailurus\config.json` (Win) dkk.; tidak ada impor data aplikasi/browser lain.
+  first-run ke `%APPDATA%\Fulgens\config.json` (Win) dkk.; tidak ada impor data aplikasi/browser lain.
 - Chrome UI mulai memakai design token (warna, spacing, tipografi) + light/dark/AMOLED.
 - i18n Fluent: `en` + `id` untuk chrome, settings, start, history, bookmarks, downloads.
 - Motion dasar: tab open/close, press feedback, reduced-motion.
@@ -46,7 +46,7 @@ Deliverable:
 Acceptance:
 - [ ] Clone bersih &rarr; `cargo build` sukses tanpa langkah manual (kecuali dependency OS yang
       terdokumentasi); `cargo fmt --check`, `clippy -D warnings`, dan `cargo test` hijau.
-- [ ] Build Windows x64 menghasilkan `ailurus.exe`; icon benar di taskbar/explorer.
+- [ ] Build Windows x64 menghasilkan `fulgens.exe`; icon benar di taskbar/explorer.
 - [ ] Fresh install membuat config baru + database kosong secara otomatis; tidak membaca atau
       mengimpor data aplikasi/browser lain.
 - [ ] Semua teks UI di chrome & pages ada di `.ftl`; ganti locale ke `id` membuat 100% UI berbahasa Indonesia.
@@ -58,7 +58,7 @@ Acceptance:
 
 Deliverable:
 - Integrasikan `adblock` 0.14.0 + golden test suite.
-- `ailurus-shields` crate dengan API stabil (list load, check, cosmetic, policy, stats).
+- `fulgens-shields` crate dengan API stabil (list load, check, cosmetic, policy, stats).
 - Network blocking di kelima OS: Windows (`WebResourceRequested`), macOS (`WKContentRuleList`),
   Linux (`WebKitGTK` filter store), Android (`shouldInterceptRequest` + JNI), iOS (`WKContentRuleList`).
 - Filter list updater (ETag/Last-Modified, retry, status UI) + default list set (diunduh runtime).
@@ -74,7 +74,7 @@ Acceptance:
 ## Fase 3 &mdash; TurboDL (Minggu 6&ndash;9) → `0.5.0-beta`
 
 Deliverable:
-- `ailurus-download`: probe, segment planner (8, maks 16), worker pool, dynamic split, journal atomik,
+- `fulgens-download`: probe, segment planner (8, maks 16), worker pool, dynamic split, journal atomik,
   resume pasca-kill, speed limit, checksum SHA-256, fallback single-stream.
 - Handoff dari webview (cookies/referer/UA) di desktop; download page/panel baru.
 - Queue UI: aktif/antre/selesai, pause/resume/cancel, buka folder, copy URL.
@@ -116,7 +116,7 @@ Deliverable:
 
 Acceptance:
 - [ ] Installer lolos SignTool verify / `codesign --verify` / `spctl` / `notarytool log` bersih.
-- [ ] `winget install Ailurus` (atau ID winget) berhasil di mesin bersih.
+- [ ] `winget install Fulgens` (atau ID winget) berhasil di mesin bersih.
 - [ ] Flatpak build lolos `flatpak-builder-lint`; berjalan di sandbox.
 - [ ] AAB lolos Play Console pre-launch report; target API 36.
 - [ ] Update beta &rarr; stable ditandatangani dan terverifikasi; manifest rusak ditolak.
