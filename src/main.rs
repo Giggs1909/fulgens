@@ -52,7 +52,7 @@ const START_JS: &str = include_str!("chrome/start.js");
 const APP_ICON_PNG: &[u8] = include_bytes!("../assets/fulgens-256.png");
 const LOGO_PNG: &[u8] = include_bytes!("../assets/fulgens-128.png");
 
-/// Every Fluent key shipped in `locales/*/main.ftl`.
+/// Every Fluent key shipped in `locales/*/main.txt`.
 const I18N_KEYS: [&str; 11] = [
     "app-name",
     "tab-new",

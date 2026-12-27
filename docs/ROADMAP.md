@@ -49,7 +49,7 @@ Acceptance:
 - [ ] Build Windows x64 menghasilkan `fulgens.exe`; icon benar di taskbar/explorer.
 - [ ] Fresh install membuat config baru + database kosong secara otomatis; tidak membaca atau
       mengimpor data aplikasi/browser lain.
-- [ ] Semua teks UI di chrome & pages ada di `.ftl`; ganti locale ke `id` membuat 100% UI berbahasa Indonesia.
+- [ ] Semua teks UI di chrome & pages ada di `.txt`; ganti locale ke `id` membuat 100% UI berbahasa Indonesia.
 - [ ] Smoke test baseline lolos: buka window, buka/tutup tab, navigasi URL, omnibox search,
       back/forward/reload, restore sesi 5 tab.
 - [ ] Cold start < 400 ms di mesin referensi.

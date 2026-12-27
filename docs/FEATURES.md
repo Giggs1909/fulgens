@@ -16,7 +16,7 @@ diambil &mdash; **ide, bukan kode proprietary/copyleft**.
 | Navigasi | Omnibox + autocomplete (history/bookmarks), bangs, paste-and-go, command palette, tab search, shortcuts | Tanpa trending search dari server |
 | Konten | Reader mode, find-in-page, zoom per-host, HTTPS-only, GPC, screenshot + print lintas OS (5 OS) | DevTools via WebView OS di desktop |
 | Tema | Token Fulgens: Obsidian/Graphite/Fur Orange/Ember/Cream/Maroon; dark default, light, AMOLED, accent | `prefers-reduced-motion`; WCAG 2.2 AA |
-| i18n | Fluent (`.ftl`), mulai `en` + `id`, semua string chrome/halaman built-in | Siap RTL |
+| i18n | Fluent (`.txt`), mulai `en` + `id`, semua string chrome/halaman built-in | Siap RTL |
 | Mobile | Android: Kotlin + Material 3, JNI ke Rust; iOS: SwiftUI + WKWebView + xcframework | Shields + TurboDL + tab sync lokal (backup) |
 | Distribusi | Windows MSIX/Store + EXE Authenticode + winget; macOS Developer ID notarized + MAS opsional; Linux Flatpak/Snap/deb/rpm/AppImage/AUR; Android AAB (Play) + APK; iOS TestFlight/App Store | Semua lewat jalur resmi, tanpa bypass |
 | Update | Signed auto-update Ed25519 + channel stable/beta; Sparkle 2 di macOS | Store/package manager di kanal masing-masing |

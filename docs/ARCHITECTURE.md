@@ -200,7 +200,7 @@ struct DownloadTask {
 
 ## 9. i18n
 
-- Format: **Fluent** (`.ftl`) di `locales/en/main.ftl`, `locales/id/main.ftl`, dst.
+- Format: **Fluent** (`.txt`) di `locales/en/main.txt`, `locales/id/main.txt`, dst.
 - Semua string di chrome UI, halaman built-in, menu, dan dialog diambil dari `t(key, args)`.
 - Deteksi locale OS; fallback `en`. RTL disiapkan (`dir=rtl` untuk `ar`, `he`).
 - Tanggal/angka via `Intl` di UI; tidak ada hardcode string di Rust kecuali nama produk.

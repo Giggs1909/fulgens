@@ -3,8 +3,8 @@
 use fluent::{FluentArgs, FluentBundle, FluentResource, FluentValue};
 use unic_langid::LanguageIdentifier;
 
-const EN_FTL: &str = include_str!("../../../locales/en/main.ftl");
-const ID_FTL: &str = include_str!("../../../locales/id/main.ftl");
+const EN_FTL: &str = include_str!("../../../locales/en/main.txt");
+const ID_FTL: &str = include_str!("../../../locales/id/main.txt");
 
 /// UI locale backed by a bundled Fluent file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
