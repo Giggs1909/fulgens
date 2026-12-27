@@ -40,6 +40,17 @@ Mode HTTPS-only dan reader mode tersambung ke shell desktop, plus 4 key Fluent b
 - i18n naik dari 113 ke 117 key Fluent di `locales/en/main.txt` dan `locales/id/main.txt` (`I18N_KEYS`
   panjang 117).
 
+### CI & distribusi
+
+- **CI (`.github/workflows/ci.yml`)**: hijau di Ubuntu, Windows, dan macOS untuk commit `1b211c4` &mdash; run
+  `52068369768` (branch `main`) dan run `52068374613` (tag `v0.3.0-alpha.4`).
+- **Release (`.github/workflows/release.yml`)**: run `52068374534` sukses dan otomatis menerbitkan rilis
+  `v0.3.0-alpha.4` (prerelease) dengan aset hasil build CI: ZIP Windows x64, DMG macOS universal, tar.gz +
+  `.deb` Linux, SBOM CycloneDX, `SHA256SUMS`, dan file `.sha256` pendamping.
+- **Winget**: manifest di `packaging/windows/winget/` dipatok ke `0.3.0-alpha.4`; `InstallerSha256` diisi dari
+  aset `fulgens-0.3.0-alpha.4-windows-x64.zip.sha256`
+  (`a21e00d97e13236f2022a666312d506b9fb14bab359de35d973b22994b2a7077`). Belum disubmit ke winget-pkgs.
+
 ### Known gaps
 
 - Mode HTTPS-only belum menulis ulang klik link in-page yang dilaporkan lewat TabNav; hanya jalur resolver
@@ -47,8 +58,9 @@ Mode HTTPS-only dan reader mode tersambung ke shell desktop, plus 4 key Fluent b
 - Gaya reader mode memakai `<style>` inline yang bisa diblokir CSP halaman ketat (`style-src`); overlay tetap
   terpasang tetapi styling bisa terdegradasi.
 - Masih belum: vertical tabs/tab groups/workspaces/split view, screenshot, SQLite FTS, auto-update bertanda
-  tangan (Ed25519), aplikasi Android/iOS, signing/notarization; winget masih dipatok ke `v0.3.0-alpha.3` dan
-  artefak macOS/Linux belum pernah dijalankan langsung di mesinnya.
+  tangan (Ed25519), aplikasi Android/iOS, signing/notarization, dan rilis winget resmi (manifest sudah dipatok
+  ke `v0.3.0-alpha.4` tetapi belum disubmit ke winget-pkgs); artefak macOS/Linux belum pernah dijalankan
+  langsung di mesinnya.
 - Intersep jaringan masih Windows/WebView2 saja; injeksi cosmetic berjalan setelah load (`PageLoadEvent::Finished`);
   `$redirect`/`$removeparam` belum diterapkan.
 - `DownloadEngine` masih belum punya API hapus task; tombol remove di panel Downloads hanya menyembunyikan entri.

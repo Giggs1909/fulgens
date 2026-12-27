@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
 PackageIdentifier: Giggs1909.Fulgens
-PackageVersion: 0.3.0-alpha.3
+PackageVersion: 0.3.0-alpha.4
 PackageLocale: en-US
 Publisher: Giggs1909
 PublisherUrl: https://github.com/Giggs1909

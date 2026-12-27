@@ -2,8 +2,9 @@
 
 Everything needed to build, package and release Fulgens desktop builds. Versions in
 the build scripts are read from `Cargo.toml`; static manifests in this folder
-(winget, Inno Setup, MSIX, Info.plist, Flatpak) carry `0.3.0-alpha.3` and must be
-bumped together with `Cargo.toml`.
+(winget, Inno Setup, MSIX, Info.plist, Flatpak) carry the release version
+(winget at `0.3.0-alpha.4`; Inno Setup, MSIX, Info.plist and Flatpak template still
+at `0.3.0-alpha.3`) and must be bumped together with `Cargo.toml`.
 
 ## Layout
 
@@ -75,7 +76,7 @@ Only runs in GitHub Actions (not executable on this host):
 
 ## Placeholders and manual steps
 
-- **winget**: replace `REPLACE_WITH_RELEASE_ZIP_SHA256` in `packaging/windows/winget/Giggs1909.Fulgens.installer.yaml` with the released zip SHA-256 before submitting to winget-pkgs; bump the three manifests per release.
+- **winget**: the three manifests in `packaging/windows/winget/` are pinned to `0.3.0-alpha.4` with `InstallerSha256` from the released `fulgens-0.3.0-alpha.4-windows-x64.zip.sha256` asset (`a21e00d9…`); not yet submitted to winget-pkgs. Before each submission, bump the three manifests and refresh the hash from the new `.sha256` asset.
 - **MSIX**: replace `Publisher="CN=Giggs1909"` with the Partner Center publisher CN and generate `Assets\*.png` scale logos from `assets/fulgens-512.png`.
 - **Inno Setup**: compile with ISCC 6 locally/elsewhere after staging `dist\`; not compiled in CI.
 - **Flatpak**: generate `packaging/linux/flatpak/cargo-sources.json` from `Cargo.lock` (e.g. `flatpak-cargo-generator.py`) before `flatpak-builder`; template not yet built anywhere.
