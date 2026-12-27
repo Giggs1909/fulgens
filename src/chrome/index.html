@@ -43,7 +43,8 @@
           <circle cx="11" cy="11" r="7"></circle>
           <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
-        <input class="omnibox-input" id="omnibox" type="text" placeholder="Search or enter address" aria-label="Search or enter address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+        <input class="omnibox-input" id="omnibox" type="text" placeholder="Search or enter address" aria-label="Search or enter address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-autocomplete="list" aria-controls="omnibox-suggestions" aria-expanded="false">
+        <div class="omnibox-suggestions" id="omnibox-suggestions" role="listbox" aria-label="Suggestions" data-i18n-label="omnibox_suggestions" hidden></div>
       </form>
       <div class="toolbar-actions">
         <button type="button" class="icon-button theme-button" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
@@ -90,6 +91,38 @@
             <line x1="4" y1="18" x2="20" y2="18"></line>
           </svg>
         </button>
+      </div>
+    </div>
+    <div class="find-bar" id="find-bar" role="search" aria-label="Find in page" data-i18n-label="find_placeholder" hidden>
+      <input class="find-input" id="find-input" type="text" placeholder="Find in page" aria-label="Find in page" data-i18n-placeholder="find_placeholder" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <button type="button" class="icon-button find-button" id="find-prev" aria-label="Previous match" title="Previous match" data-i18n-label="find_prev">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <polyline points="6 15 12 9 18 15"></polyline>
+        </svg>
+      </button>
+      <button type="button" class="icon-button find-button" id="find-next" aria-label="Next match" title="Next match" data-i18n-label="find_next">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+      <button type="button" class="icon-button find-button" id="find-close" aria-label="Close find bar" title="Close find bar" data-i18n-label="find_close">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette" data-i18n-label="palette_title" hidden>
+      <div class="palette-panel">
+        <div class="palette-search">
+          <svg class="palette-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input class="palette-input" id="palette-input" type="text" placeholder="Type a command or search tabs" aria-label="Type a command or search tabs" data-i18n-placeholder="palette_placeholder" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-autocomplete="list" aria-controls="palette-list" aria-expanded="true">
+        </div>
+        <div class="palette-list" id="palette-list" role="listbox" aria-label="Command palette" data-i18n-label="palette_title"></div>
+        <p class="palette-empty" id="palette-empty" role="status" data-i18n="palette_empty" hidden>No matching commands</p>
       </div>
     </div>
   </header>

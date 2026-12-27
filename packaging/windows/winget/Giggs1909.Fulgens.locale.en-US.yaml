@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: Giggs1909.Fulgens
+PackageVersion: 0.3.0-alpha.3
+PackageLocale: en-US
+Publisher: Giggs1909
+PublisherUrl: https://github.com/Giggs1909
+PublisherSupportUrl: https://github.com/Giggs1909/fulgens/issues
+PackageName: Fulgens
+PackageUrl: https://github.com/Giggs1909/fulgens
+License: MPL-2.0
+LicenseUrl: https://github.com/Giggs1909/fulgens/blob/main/LICENSE
+ShortDescription: Lightweight Rust browser with Shields, TurboDL, and a magnetic UI
+Description: Fulgens is a lightweight Rust desktop browser built on tao and wry, with built-in Shields, TurboDL downloads, and a magnetic UI.
+Moniker: fulgens
+Tags:
+  - browser
+  - privacy
+  - rust
+  - webview
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

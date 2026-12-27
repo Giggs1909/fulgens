@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+# Before publishing to winget-pkgs, replace InstallerSha256 with the hex digest from
+# the release's fulgens-0.3.0-alpha.3-windows-x64.zip.sha256 file (lowercase, 64 chars).
+PackageIdentifier: Giggs1909.Fulgens
+PackageVersion: 0.3.0-alpha.3
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: fulgens.exe
+    PortableCommandAlias: fulgens
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Giggs1909/fulgens/releases/download/v0.3.0-alpha.3/fulgens-0.3.0-alpha.3-windows-x64.zip
+    InstallerSha256: REPLACE_WITH_RELEASE_ZIP_SHA256
+    InstallerLocale: en-US
+    Scope: user
+    Commands:
+      - fulgens
+ManifestType: installer
+ManifestVersion: 1.6.0

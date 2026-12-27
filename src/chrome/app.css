@@ -101,6 +101,7 @@ svg {
   padding-top: 6px;
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 
@@ -292,6 +293,7 @@ svg {
 }
 
 .omnibox {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -908,6 +910,308 @@ html[data-theme="amoled"] .theme-icon-amoled {
   text-align: center;
 }
 
+/* Omnibox suggestions. The chrome WebView is only 81px tall, so the shelf
+   overlays the tab strip row directly above the omnibox instead of hanging
+   below the bar where it would be clipped. */
+
+.omnibox-suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 8;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  height: 36px;
+  padding: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .28);
+  animation: suggestion-in var(--motion-fast) var(--ease-frame);
+}
+
+.omnibox-suggestions::-webkit-scrollbar {
+  display: none;
+}
+
+.omnibox-suggestion {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 0 1 auto;
+  min-width: 120px;
+  max-width: 260px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--surface-1);
+  color: var(--text-1);
+  cursor: default;
+  transition: background-color var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out;
+}
+
+.omnibox-suggestion[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-subtle));
+}
+
+.omnibox-suggestion-title {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.omnibox-suggestion-url {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 10px;
+  line-height: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Find bar: inline overlay on the toolbar row, inside the 81px chrome bar. */
+
+.find-bar {
+  position: absolute;
+  top: calc(var(--tab-strip-h) + 4px);
+  right: 8px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: min(320px, calc(100% - 16px));
+  height: 33px;
+  padding: 0 3px 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-1);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .22);
+  animation: suggestion-in var(--motion-fast) var(--ease-frame);
+}
+
+.find-bar:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.find-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  outline: none;
+  user-select: text;
+  cursor: text;
+}
+
+.find-input::placeholder {
+  color: var(--text-2);
+  opacity: 1;
+}
+
+.find-button {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  color: var(--text-2);
+}
+
+.find-button:hover:not(:disabled) {
+  color: var(--text-1);
+}
+
+.find-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Command palette: full-bar overlay sized to the 81px chrome header. */
+
+.palette {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border-subtle);
+  animation: palette-in var(--motion-fast) var(--ease-frame);
+}
+
+.palette-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  max-width: 680px;
+  min-width: 0;
+  height: 100%;
+  padding: 4px 8px;
+}
+
+.palette-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--text-2);
+}
+
+.palette-search:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.palette-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.palette-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 13px;
+  outline: none;
+  user-select: text;
+  cursor: text;
+}
+
+.palette-input::placeholder {
+  color: var(--text-2);
+  opacity: 1;
+}
+
+.palette-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 2px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
+}
+
+.palette-group-title {
+  padding: 1px 8px 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  line-height: 13px;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.palette-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text-1);
+  cursor: default;
+}
+
+.palette-option.is-active,
+.palette-option[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.palette-option-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-option-hint {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-empty {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--text-2);
+  font-size: 12px;
+  text-align: center;
+}
+
+.clipboard-proxy {
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes suggestion-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes panel-in {
   from {
     opacity: 0;
@@ -988,12 +1292,134 @@ html[data-theme="amoled"] .theme-icon-amoled {
     gap: 2px;
   }
 
+  .toolbar .icon-button {
+    width: 30px;
+    height: 30px;
+  }
+
+  .toolbar .icon-button svg {
+    width: 18px;
+    height: 18px;
+  }
+
   .panel-inner {
     padding: 16px 16px 28px;
   }
 
+  .card {
+    padding: 14px;
+  }
+
+  .item {
+    padding: 12px 14px;
+  }
+
+  .item-actions {
+    min-width: 0;
+  }
+
+  .panel-head-actions,
+  .current-page,
+  .settings-footer {
+    flex-wrap: wrap;
+  }
+
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .tabstrip {
+    gap: 2px;
+    padding: 0 2px;
+  }
+
+  .tabs {
+    gap: 2px;
+  }
+
+  .tab {
+    flex-basis: 120px;
+    width: 120px;
+    min-width: 52px;
+  }
+
+  .tab-close {
+    margin-right: 2px;
+  }
+
+  .toolbar {
+    gap: 2px;
+    padding: 0 3px;
+  }
+
+  .toolbar-actions {
+    gap: 0;
+  }
+
+  .omnibox {
+    height: 30px;
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .panel-inner {
+    padding: 12px 12px 24px;
+  }
+
+  .panel-head {
+    margin-bottom: 12px;
+  }
+
+  .panel-head-actions {
+    gap: 4px;
+  }
+
+  .card {
+    padding: 12px;
+  }
+
+  .item {
+    padding: 12px;
+  }
+
+  .item-head,
+  .link-item,
+  .current-page,
+  .download-add {
+    flex-wrap: wrap;
+  }
+
+  .link-item .item-main {
+    flex: 1 1 140px;
+  }
+
+  .download-add .text-input {
+    flex: 1 1 160px;
+  }
+
+  .btn-row {
+    gap: 6px;
+  }
+
+  .find-bar {
+    left: 4px;
+    right: 4px;
+    width: auto;
+  }
+
+  .palette-panel {
+    padding: 4px 4px;
+  }
+
+  .palette-option-hint {
+    max-width: 40%;
+  }
+
+  .omnibox-suggestion {
+    min-width: 110px;
+    max-width: 200px;
   }
 }
 

@@ -45,10 +45,11 @@ const SEARCH_ENDPOINT: &str = "https://duckduckgo.com/";
 const CHROME_HEIGHT: f64 = 81.0;
 const INITIAL_WIDTH: f64 = 1280.0;
 const INITIAL_HEIGHT: f64 = 800.0;
-const MIN_WIDTH: f64 = 720.0;
+const MIN_WIDTH: f64 = 480.0;
 const MIN_HEIGHT: f64 = 480.0;
 
 const SESSION_MAX_TABS: usize = 20;
+const CLOSED_TAB_MAX: usize = 25;
 const MAX_URL_LEN: usize = 8192;
 /// Maximum number of bookmarks or history entries persisted in `library.json`.
 const LIBRARY_MAX_ENTRIES: usize = 200;
@@ -71,7 +72,7 @@ const LOGO_PNG: &[u8] = include_bytes!("../assets/fulgens-128.png");
 
 /// Every Fluent key shipped in `locales/*/main.txt`. The chrome snapshot
 /// exposes the same keys with `-` replaced by `_`.
-const I18N_KEYS: [&str; 81] = [
+const I18N_KEYS: [&str; 113] = [
     "app-name",
     "tab-new",
     "tab-close",
@@ -153,6 +154,38 @@ const I18N_KEYS: [&str; 81] = [
     "settings-clear-note",
     "settings-clear-data",
     "settings-clear-confirm",
+    "palette-title",
+    "palette-placeholder",
+    "palette-empty",
+    "palette-group-actions",
+    "palette-group-tabs",
+    "palette-group-pages",
+    "palette-action-new-tab",
+    "palette-action-close-tab",
+    "palette-action-reopen-tab",
+    "palette-action-reload",
+    "palette-action-back",
+    "palette-action-forward",
+    "palette-action-sleep-tab",
+    "palette-action-find",
+    "palette-action-bookmark",
+    "palette-action-shields",
+    "palette-action-downloads",
+    "palette-action-library",
+    "palette-action-settings",
+    "palette-action-theme",
+    "palette-action-zoom-in",
+    "palette-action-zoom-out",
+    "palette-action-zoom-reset",
+    "palette-action-print",
+    "palette-action-devtools",
+    "palette-action-clear-data",
+    "find-placeholder",
+    "find-next",
+    "find-prev",
+    "find-close",
+    "downloads-copy-url",
+    "omnibox-suggestions",
 ];
 
 fn main() {
@@ -831,6 +864,41 @@ fn push_history_entry(history: &mut Vec<LinkEntry>, url: &str, title: &str) -> b
     true
 }
 
+/// Records a closed tab at the front of the stack, skipping chrome documents and
+/// URLs that could not be restored. Returns whether the stack changed.
+fn push_closed_tab(closed: &mut Vec<LinkEntry>, url: &str, title: &str) -> bool {
+    if !is_restorable_url(url) || is_chrome_url(url) {
+        return false;
+    }
+    if closed.first().is_some_and(|front| front.url == url) {
+        return false;
+    }
+    closed.insert(
+        0,
+        LinkEntry {
+            url: url.to_owned(),
+            title: title.trim().to_owned(),
+        },
+    );
+    closed.truncate(CLOSED_TAB_MAX);
+    true
+}
+
+/// JS snippet that asks the page's `window.find` to highlight the next or
+/// previous match; empty text clears the current selection.
+fn find_in_page_script(text: &str, forward: bool) -> String {
+    let json = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_owned());
+    if text.is_empty() {
+        return format!(
+            "(function(){{var t={json};if(window.getSelection){{window.getSelection().removeAllRanges();}}}})();"
+        );
+    }
+    let backward = !forward;
+    format!(
+        "(function(){{var t={json};if(typeof window.find==='function'){{window.find(t,false,{backward},true,false,true,false);}}}})();"
+    )
+}
+
 /// Adds or removes a bookmark. `fallback_title` is used when the caller sends
 /// an empty title. Returns whether the list changed.
 fn toggle_bookmark_entry(
@@ -948,28 +1016,63 @@ enum UserEvent {
 enum ChromeCommand {
     Ready,
     NewTab,
-    CloseTab { id: u64 },
-    ActivateTab { id: u64 },
-    Navigate { input: String },
+    CloseTab {
+        id: u64,
+    },
+    ActivateTab {
+        id: u64,
+    },
+    Navigate {
+        input: String,
+    },
     Back,
     Forward,
     Reload,
     CycleTheme,
-    SetPanel { panel: Panel },
-    SetShieldLevel { host: String, level: ShieldLevel },
+    SetPanel {
+        panel: Panel,
+    },
+    SetShieldLevel {
+        host: String,
+        level: ShieldLevel,
+    },
     RefreshShields,
-    DownloadAdd { url: String },
+    DownloadAdd {
+        url: String,
+    },
     OpenDownloadsDir,
-    DownloadAction { id: String, action: String },
-    SetTheme { theme: String },
-    Zoom { action: String },
+    DownloadAction {
+        id: String,
+        action: String,
+    },
+    SetTheme {
+        theme: String,
+    },
+    Zoom {
+        action: String,
+    },
     Print,
     Devtools,
     SleepTab,
     ClearData,
-    ToggleBookmark { url: String, title: String },
-    RemoveBookmark { url: String },
+    ToggleBookmark {
+        url: String,
+        title: String,
+    },
+    RemoveBookmark {
+        url: String,
+    },
     ClearHistory,
+    ReopenTab,
+    FindInPage {
+        text: String,
+        #[serde(default = "default_true")]
+        forward: bool,
+    },
+}
+
+fn default_true() -> bool {
+    true
 }
 
 struct Tab {
@@ -1004,6 +1107,7 @@ struct Snapshot<'a> {
     downloads: Vec<DownloadView>,
     bookmarks: &'a [LinkEntry],
     history: &'a [LinkEntry],
+    closed: &'a [LinkEntry],
     version: &'static str,
 }
 
@@ -1021,6 +1125,8 @@ struct App {
     library_path: PathBuf,
     bookmarks: Vec<LinkEntry>,
     history: Vec<LinkEntry>,
+    /// Recently closed tabs, newest first; session restore never loads these.
+    closed_tabs: Vec<LinkEntry>,
     panel: Panel,
     shields: Arc<Mutex<ShieldsRuntime>>,
     refreshing_shields: bool,
@@ -1181,6 +1287,7 @@ impl App {
             library_path,
             bookmarks: library.bookmarks,
             history: library.history,
+            closed_tabs: Vec::new(),
             panel: Panel::None,
             shields,
             refreshing_shields: false,
@@ -1334,11 +1441,37 @@ impl App {
         Ok(())
     }
 
+    fn reopen_closed_tab(&mut self) {
+        let entry = loop {
+            if self.closed_tabs.is_empty() {
+                return;
+            }
+            let entry = self.closed_tabs.remove(0);
+            if is_restorable_url(&entry.url) && !is_chrome_url(&entry.url) {
+                break entry;
+            }
+        };
+        let id = match self.create_tab(&entry.url, false) {
+            Ok(id) => id,
+            Err(err) => {
+                eprintln!("fulgens: failed to reopen {}: {err}", entry.url);
+                return;
+            }
+        };
+        self.panel = Panel::None;
+        self.activate(id);
+        self.save_session();
+        self.push_snapshot();
+    }
+
     fn close_tab(&mut self, id: u64) {
         let Some(index) = self.tabs.iter().position(|tab| tab.id == id) else {
             return;
         };
         let was_active = self.active == Some(id);
+        if let Some(tab) = self.tabs.get(index) {
+            push_closed_tab(&mut self.closed_tabs, &tab.url, &tab.title);
+        }
         let tab = self.tabs.remove(index);
         let _ = tab.webview.set_visible(false);
         drop(tab);
@@ -1393,6 +1526,16 @@ impl App {
         };
         if let Err(err) = action(&tab.webview) {
             eprintln!("fulgens: {name} failed for tab {}: {err}", tab.id);
+        }
+    }
+
+    fn find_in_page(&self, text: &str, forward: bool) {
+        let Some(tab) = self.active_tab() else {
+            return;
+        };
+        let script = find_in_page_script(text, forward);
+        if let Err(err) = tab.webview.evaluate_script(&script) {
+            eprintln!("fulgens: find in page failed for tab {}: {err}", tab.id);
         }
     }
 
@@ -1760,6 +1903,7 @@ impl App {
             downloads: self.download_views(),
             bookmarks: &self.bookmarks,
             history: &self.history,
+            closed: &self.closed_tabs,
             version: env!("CARGO_PKG_VERSION"),
         }
     }
@@ -1901,6 +2045,8 @@ impl App {
                 }
             }
             ChromeCommand::CloseTab { id } => self.close_tab(id),
+            ChromeCommand::ReopenTab => self.reopen_closed_tab(),
+            ChromeCommand::FindInPage { text, forward } => self.find_in_page(&text, forward),
             ChromeCommand::ActivateTab { id } => {
                 self.activate(id);
                 self.save_session();
@@ -2417,6 +2563,122 @@ mod tests {
         }
         assert_eq!(capped.len(), LIBRARY_MAX_ENTRIES);
         assert_eq!(capped[0].url, "https://example.test/299");
+    }
+
+    #[test]
+    fn push_closed_tab_keeps_newest_first_and_skips_unrestorable() {
+        let mut closed = Vec::new();
+        assert!(push_closed_tab(&mut closed, "https://a.test/", "A"));
+        assert!(push_closed_tab(&mut closed, "https://b.test/", " B "));
+        assert_eq!(
+            closed,
+            vec![
+                LinkEntry {
+                    url: "https://b.test/".to_owned(),
+                    title: "B".to_owned(),
+                },
+                LinkEntry {
+                    url: "https://a.test/".to_owned(),
+                    title: "A".to_owned(),
+                },
+            ]
+        );
+        // Closing the same URL twice in a row keeps a single entry.
+        assert!(!push_closed_tab(&mut closed, "https://b.test/", "B"));
+        // Chrome documents, empty and non-restorable URLs never enter the stack.
+        assert!(!push_closed_tab(&mut closed, CHROME_URL, "Fulgens"));
+        assert!(!push_closed_tab(
+            &mut closed,
+            "fulgens://localhost/index.html",
+            ""
+        ));
+        assert!(!push_closed_tab(&mut closed, "", "x"));
+        assert!(!push_closed_tab(&mut closed, "javascript:alert(1)", "x"));
+        assert!(!push_closed_tab(&mut closed, "file:///etc/passwd", "x"));
+        assert_eq!(closed.len(), 2);
+        // The same URL is allowed again once another tab closed in between.
+        assert!(push_closed_tab(&mut closed, "https://a.test/", "A2"));
+        assert_eq!(closed[0].url, "https://a.test/");
+        assert_eq!(closed[0].title, "A2");
+        assert_eq!(closed.len(), 3);
+        // Internal start pages stay restorable.
+        assert!(push_closed_tab(&mut closed, START_URL, "Start"));
+        assert_eq!(closed[0].url, START_URL);
+
+        let mut capped = Vec::new();
+        for index in 0..300 {
+            assert!(push_closed_tab(
+                &mut capped,
+                &format!("https://example.test/{index}"),
+                ""
+            ));
+        }
+        assert_eq!(CLOSED_TAB_MAX, 25);
+        assert_eq!(capped.len(), CLOSED_TAB_MAX);
+        assert_eq!(capped[0].url, "https://example.test/299");
+        assert_eq!(capped[24].url, "https://example.test/275");
+    }
+
+    #[test]
+    fn find_in_page_script_embeds_text_safely_and_sets_direction() {
+        let forward = find_in_page_script("a \"b\" \\ c\n", true);
+        assert!(forward.starts_with("(function(){var t="));
+        assert!(!forward.contains('\n'));
+        let expected_json = serde_json::to_string("a \"b\" \\ c\n").unwrap();
+        assert_eq!(expected_json, "\"a \\\"b\\\" \\\\ c\\n\"");
+        assert!(forward.contains(&format!("var t={expected_json};")));
+        assert!(
+            forward.contains("window.find(t,false,false,true,false,true,false)"),
+            "{forward}"
+        );
+        assert!(forward.ends_with("})();"));
+
+        let backward = find_in_page_script("next", false);
+        assert!(backward.contains("var t=\"next\";"));
+        assert!(backward.contains("window.find(t,false,true,true,false,true,false)"));
+
+        // Unicode survives as a valid JS string literal.
+        let unicode = find_in_page_script("cari: \"kopi\" ☕ / ü", true);
+        let json = serde_json::to_string("cari: \"kopi\" ☕ / ü").unwrap();
+        assert!(unicode.contains(&format!("var t={json};")));
+        assert!(!unicode.contains('\n'));
+
+        let empty = find_in_page_script("", true);
+        assert!(empty.contains("if(window.getSelection)"));
+        assert!(empty.contains("window.getSelection().removeAllRanges()"));
+        assert!(!empty.contains("window.find("));
+        assert!(!empty.contains('\n'));
+    }
+
+    #[test]
+    fn chrome_commands_parse_reopen_and_find_with_default_forward() {
+        let reopen: ChromeCommand =
+            serde_json::from_str(r#"{"cmd":"reopen_tab"}"#).expect("reopen");
+        assert!(matches!(reopen, ChromeCommand::ReopenTab));
+
+        let found =
+            serde_json::from_str::<ChromeCommand>(r#"{"cmd":"find_in_page","text":"rust"}"#)
+                .expect("find default forward");
+        match found {
+            ChromeCommand::FindInPage { text, forward } => {
+                assert_eq!(text, "rust");
+                assert!(forward, "missing forward must default to true");
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+        assert!(matches!(
+            serde_json::from_str::<ChromeCommand>(
+                r#"{"cmd":"find_in_page","text":"rust","forward":false}"#
+            ),
+            Ok(ChromeCommand::FindInPage { forward: false, .. })
+        ));
+    }
+
+    #[test]
+    fn i18n_key_table_lists_every_chrome_string_once() {
+        assert_eq!(I18N_KEYS.len(), 113);
+        let unique: HashSet<&str> = I18N_KEYS.into_iter().collect();
+        assert_eq!(unique.len(), I18N_KEYS.len());
     }
 
     #[test]

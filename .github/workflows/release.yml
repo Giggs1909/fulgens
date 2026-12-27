@@ -1,0 +1,263 @@
+name: Release
+
+# Mobile note: Fulgens currently ships desktop builds only. Native Android/iOS
+# shells are not in this repository yet, so no mobile jobs are included here.
+# Do not add fake mobile jobs; add real shell projects and jobs when they exist.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version from Cargo.toml
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          if [ -z "$version" ]; then
+            echo "error: could not read [package] version from Cargo.toml" >&2
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME}"
+          else
+            tag="v${version}"
+          fi
+          case "$version" in
+            *-alpha*|*-beta*|*-rc*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+          echo "Fulgens $version (tag: $tag, prerelease: $prerelease)"
+
+  build-windows:
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-windows
+
+      - name: Build release
+        run: cargo build --release --workspace
+
+      # package.py locates webview2-com-sys-*/x64/WebView2Loader.dll in the cargo registry,
+      # stages the 6 release files and writes a flat forward-slash zip plus .sha256.
+      - name: Package Windows zip
+        shell: pwsh
+        run: python packaging/windows/package.py --version "${{ needs.meta.outputs.version }}" --out-dir dist
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            dist/fulgens-${{ needs.meta.outputs.version }}-windows-x64.zip
+            dist/fulgens-${{ needs.meta.outputs.version }}-windows-x64.zip.sha256
+          if-no-files-found: error
+
+      - name: Upload portable folder artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fulgens-${{ needs.meta.outputs.version }}-windows-x64-portable
+          path: dist/fulgens-${{ needs.meta.outputs.version }}-windows-x64
+          if-no-files-found: error
+
+  build-macos:
+    needs: meta
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin, aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-macos
+
+      - name: Build universal release binary
+        run: |
+          set -euo pipefail
+          cargo build --release --target x86_64-apple-darwin
+          cargo build --release --target aarch64-apple-darwin
+          lipo -create \
+            target/x86_64-apple-darwin/release/fulgens \
+            target/aarch64-apple-darwin/release/fulgens \
+            -output target/release/fulgens-universal
+          lipo -info target/release/fulgens-universal
+
+      # Optional secrets: when MACOS_SIGN_IDENTITY is unset the app is ad-hoc signed
+      # and the DMG is unsigned/unnotarized (Gatekeeper will warn on download).
+      - name: Build Fulgens.app
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: bash packaging/macos/build-app.sh target/release/fulgens-universal dist
+
+      - name: Build DMG
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          FULGENS_ARCH: universal
+        run: bash packaging/macos/build-dmg.sh dist/Fulgens.app dist
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: |
+            dist/fulgens-${{ needs.meta.outputs.version }}-macos-*.dmg
+            dist/fulgens-${{ needs.meta.outputs.version }}-macos-*.dmg.sha256
+          if-no-files-found: error
+
+  build-linux:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # From tao 0.38 README (libgtk-3-dev) and wry 0.58 README (libwebkit2gtk-4.1-dev).
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-linux
+
+      - name: Build release
+        run: cargo build --release --workspace
+
+      - name: Build tarball
+        run: bash packaging/linux/build-tar.sh target/release/fulgens dist
+
+      - name: Build .deb
+        run: bash packaging/linux/build-deb.sh target/release/fulgens dist
+
+      # SBOM is best-effort: tool install/ generation failures must not block the release.
+      - name: Install cargo-cyclonedx
+        continue-on-error: true
+        run: cargo install cargo-cyclonedx --locked
+
+      - name: Generate CycloneDX SBOM
+        continue-on-error: true
+        run: cargo cyclonedx --format json --spec-version 1.5
+
+      - name: Stage CycloneDX SBOM
+        if: always()
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          mkdir -p dist
+          src="fulgens.cdx.json"
+          if [ ! -f "$src" ]; then
+            src="$(find . -maxdepth 3 -name '*.cdx.json' -not -path './target/*' | sort | head -n1 || true)"
+          fi
+          if [ -n "$src" ] && [ -f "$src" ]; then
+            cp "$src" "dist/fulgens-${VERSION}-sbom.cdx.json"
+            echo "staged SBOM from $src"
+          else
+            echo "warning: no CycloneDX SBOM produced; continuing without it"
+          fi
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: |
+            dist/fulgens-${{ needs.meta.outputs.version }}-linux-*.tar.gz
+            dist/fulgens-${{ needs.meta.outputs.version }}-linux-*.tar.gz.sha256
+            dist/fulgens_${{ needs.meta.outputs.version }}_*.deb
+            dist/fulgens_${{ needs.meta.outputs.version }}_*.deb.sha256
+          if-no-files-found: error
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-sbom
+          path: dist/fulgens-${{ needs.meta.outputs.version }}-sbom.cdx.json
+          if-no-files-found: ignore
+
+  release:
+    needs: [meta, build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          : > SHA256SUMS
+          while IFS= read -r file; do
+            sha256sum "$file" >> SHA256SUMS
+          done < <(find . -maxdepth 1 -type f ! -name '*.sha256' ! -name 'SHA256SUMS' -printf '%f\n' | sort)
+          echo "== release assets =="
+          ls -l
+          echo "== SHA256SUMS =="
+          cat SHA256SUMS
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find release-assets -maxdepth 1 -type f | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "error: no release assets downloaded" >&2
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            args=(release create "$TAG" "${files[@]}" --target "$GITHUB_SHA" --title "Fulgens $VERSION" --generate-notes)
+            if [ "$PRERELEASE" = "true" ]; then
+              args+=(--prerelease)
+            fi
+            gh "${args[@]}"
+          fi

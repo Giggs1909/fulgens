@@ -1,0 +1,46 @@
+# Flatpak manifest template for Fulgens (starting point; NOT built in CI or verified on the dev host).
+#
+# Prerequisites on a Linux machine with flatpak-builder:
+#   flatpak install flathub org.freedesktop.Sdk//24.08 org.freedesktop.Sdk.Extension.rust-stable//24.08 org.freedesktop.Platform//24.08
+#   pip install aiohttp tomlkit
+#   python flatpak-cargo-generator.py Cargo.lock -o packaging/linux/flatpak/cargo-sources.json
+#   flatpak-builder --user --install --force-clean build-dir packaging/linux/flatpak/org.giggs1909.Fulgens.yml
+# The manifest is run from the repo root context so relative source paths resolve.
+# cargo-sources.json must be generated from Cargo.lock before building (offline build);
+# it is intentionally not committed here (large generated file).
+app-id: org.giggs1909.Fulgens
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: fulgens
+finish-args:
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=xdg-download
+  - --talk-name=org.freedesktop.portal.Desktop
+modules:
+  - name: fulgens
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/fulgens/cargo
+    build-commands:
+      - cargo build --release --offline --locked
+      - install -Dm755 target/release/fulgens /app/bin/fulgens
+      - install -Dm644 packaging/linux/fulgens.desktop /app/share/applications/org.giggs1909.Fulgens.desktop
+      - sed -i 's/^Icon=fulgens$/Icon=org.giggs1909.Fulgens/' /app/share/applications/org.giggs1909.Fulgens.desktop
+      - install -Dm644 assets/fulgens-256.png /app/share/icons/hicolor/256x256/apps/org.giggs1909.Fulgens.png
+      - install -Dm644 assets/fulgens-512.png /app/share/icons/hicolor/512x512/apps/org.giggs1909.Fulgens.png
+      - install -Dm644 README.md /app/share/doc/org.giggs1909.Fulgens/README.md
+      - install -Dm644 LICENSE /app/share/doc/org.giggs1909.Fulgens/LICENSE
+      - install -Dm644 THIRD_PARTY_NOTICES.md /app/share/doc/org.giggs1909.Fulgens/THIRD_PARTY_NOTICES.md
+    sources:
+      - type: git
+        url: https://github.com/Giggs1909/fulgens.git
+        tag: v0.3.0-alpha.3
+      - cargo-sources.json

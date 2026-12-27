@@ -2,23 +2,33 @@
   <img src="assets/fulgens-512.png" alt="Fulgens" width="132" height="132">
   <h1>Fulgens</h1>
   <p><strong>Browser Rust yang ringan, cepat, dan punya cakar.</strong><br>
-  Shields di semua OS &middot; TurboDL &middot; UI magnetik yang tenang &middot; 5 OS.</p>
+  Shields di semua OS &middot; TurboDL &middot; UI magnetik yang tenang &middot; target 5 OS (desktop dulu).</p>
 </div>
 
-> **Status: alpha (`v0.3.0-alpha.2`).** Fulgens dibangun **dari nol** sebagai proyek Rust baru di repo
+> **Status: alpha (`v0.3.0-alpha.3`).** Fulgens dibangun **dari nol** sebagai proyek Rust baru di repo
 > `Giggs1909/fulgens` &mdash; tidak ada basis kode lama yang di-fork atau diimpor. Shell desktop, Shields
-> runtime, TurboDL download engine, dan panel chrome sudah jalan; lihat [Status](#status-v030-alpha2).
+> runtime, TurboDL download engine, panel chrome, dan pipeline build/paket desktop sudah jalan; lihat
+> [Status](#status-v030-alpha3).
 
-## Status v0.3.0-alpha.2
+## Status v0.3.0-alpha.3
 
 | Area | Kondisi |
 | --- | --- |
-| **Shell desktop** (`tao` + `wry`) | Jalan: 1 window, chrome WebView + 1 child WebView per tab, restore sesi (`session.json`), omnibox (URL / pencarian DuckDuckGo), tab baru/tutup/pindah, back/forward/reload, tema Dark/Light/AMOLED tersimpan di config |
-| **Chrome UI** | Toolbar + 4 panel: **Shields**, **Downloads**, **Library** (bookmarks + history di `library.json`), **Settings** (tema, zoom 50&ndash;300%, print, DevTools, tidurkan tab, tutup tab, hapus data penjelajahan) |
+| **Shell desktop** (`tao` + `wry`) | Jalan: 1 window (lebar minimum 480 px), chrome WebView + 1 child WebView per tab, restore sesi (`session.json`), omnibox (URL / pencarian DuckDuckGo + saran dari history/bookmarks yang bisa dinavigasi keyboard), tab baru/tutup/pindah, buka lagi tab tertutup (`reopen_tab`, stack in-memory newest-first maks. 25), back/forward/reload, find-in-page (`find_in_page { text, forward }`, `forward` default `true`), tema Dark/Light/AMOLED tersimpan di config; snapshot chrome memuat field `closed` |
+| **Chrome UI** | Toolbar + 4 panel: **Shields**, **Downloads**, **Library** (bookmarks + history di `library.json`), **Settings** (tema, zoom 50&ndash;300%, print, DevTools, tidurkan tab, tutup tab, hapus data penjelajahan). **Command palette** (`Ctrl/Cmd+K`): 20 aksi + tab terbuka + halaman bookmarks/history. **Saran omnibox** dari history/bookmarks, keyboard-navigable, tampil sebagai shelf di dalam bar chrome 81 px (WebView halaman mulai di bawahnya). **Find bar** (`Ctrl/Cmd+F`) memakai `window.find` lewat `{cmd:"find_in_page"}`. **Reopen closed tab** (`Ctrl/Cmd+Shift+T`). Baris download punya tombol **Copy URL**. Shortcut: `Ctrl/Cmd+T` tab baru, `Ctrl/Cmd+W` tutup tab, `Ctrl/Cmd+L` omnibox, `Ctrl/Cmd+D` bookmark, `Ctrl/Cmd+Shift+Z` sleep tab, `Ctrl/Cmd+Shift+B`/`Ctrl/Cmd+H` library, `Ctrl/Cmd+J` downloads, dll. **Responsif** sampai window minimum 480 px (aturan kompak di &le;720 / &le;520 / &le;480; semua kontrol tetap terjangkau, tidak ada tombol toolbar yang disembunyikan) |
 | **Shields runtime** (`fulgens-shields`) | EasyList + EasyPrivacy dari cache/refresh HTTP di background, policy per-situs Off/Relaxed/Standard/Strict (`shields/policy.json`), statistik blocked/lists/updated di panel. **Intersep jaringan (Windows/WebView2)**: tiap tab pasang handler `WebResourceRequested` (semua resource context) &mdash; request `http(s)` dicek lewat `ShieldsRuntime::check_request` dengan level efektif per-situs, yang diblokir dijawab `403 Forbidden` kosong, URL internal `fulgens://` dilewati; counter blocked naik dan panel Shields refresh live selama terbuka (throttle ~250 ms). **Cosmetic (semua platform)**: saat `PageLoadEvent::Finished`, halaman `http(s)` disuntik `<style id="__fulgens_cosmetic">` (satu rule `selector { display: none !important; }` per hide selector) + scriptlet dalam `try/catch`. **Belum**: intersep jaringan di WKWebView (macOS/iOS) dan WebKitGTK (Linux) &mdash; baru Windows; cosmetic masih setelah load (belum before-paint); `$redirect`/`$removeparam` belum diterapkan &mdash; baru blocking |
-| **TurboDL** (`fulgens-download`) | `DownloadEngine` multi-koneksi + Range + resume + retry + journal di `<data>/turbo-dl`, target `<data>/downloads`; panel Downloads: tambah URL http(s), pause/resume/cancel, remove (UI-only, engine belum punya API hapus), buka folder, progres via ticker 600 ms |
-| **i18n** | Fluent 81 key, locale `en` + `id`, di-serve lewat `fulgens://localhost/i18n.json` dan snapshot chrome |
-| **Distribusi** | Build GNU Windows (`x86_64-pc-windows-gnu`) butuh `WebView2Loader.dll` di samping `fulgens.exe` (disertakan di ZIP release). Signing/notarization dan paket mobile belum ada |
+| **TurboDL** (`fulgens-download`) | `DownloadEngine` multi-koneksi + Range + resume + retry + journal di `<data>/turbo-dl`, target `<data>/downloads`; panel Downloads: tambah URL http(s), pause/resume/cancel, remove (UI-only, engine belum punya API hapus), buka folder, Copy URL per baris, progres via ticker 600 ms |
+| **i18n** | Fluent 113 key (`locales/en/main.txt` + `locales/id/main.txt`), locale `en` + `id`, di-serve lewat `fulgens://localhost/i18n.json` dan snapshot chrome |
+| **Distribusi** | CI (`.github/workflows/ci.yml`, matrix Ubuntu/Windows/macOS: fmt, clippy `-D warnings`, test, build release) + release workflow (tag `v*`: ZIP Windows flat + `WebView2Loader.dll`, DMG macOS universal, tar.gz + `.deb` Linux, SBOM CycloneDX best-effort, `SHA256SUMS`, GitHub Release dengan flag prerelease otomatis) + skrip di `packaging/{windows,macos,linux}` dan `scripts/make-icns.py`. Build GNU Windows (`x86_64-pc-windows-gnu`) butuh `WebView2Loader.dll` di samping `fulgens.exe` (disertakan di ZIP release). **Belum**: signing/notarization, MSIX/Flatpak/AppImage terbit, paket mobile |
+
+**Belum ada (menuju target docs v1.0):**
+
+- Shell/paket native **Android &amp; iOS** &mdash; belum ada folder `android/` atau `ios/`, release workflow belum punya job mobile.
+- Vertical tabs, tab groups, workspaces, split view, reader mode, screenshot, toggle HTTPS-only.
+- History SQLite FTS (masih `library.json`, dibatasi 200 entri).
+- Signed auto-update (Ed25519), code signing/notarization publik, MSIX, Flatpak, AppImage, rilis winget resmi.
+- Artifact macOS/Linux baru dibangun lewat CI (template; belum diverifikasi di host Windows ini); hanya Windows yang ter-build dan terverifikasi lokal.
+- Intersep jaringan tetap Windows/WebView2 saja; injeksi cosmetic berjalan setelah load (`PageLoadEvent::Finished`); `$redirect`/`$removeparam` belum ada; remove download masih UI-only.
 
 **Build & jalan (Windows, toolchain GNU):**
 
@@ -28,6 +38,15 @@ cargo +stable-x86_64-pc-windows-gnu build --release --workspace
 # salin WebView2Loader.dll (x64) ke folder yang sama dengan fulgens.exe, lalu:
 .\target\release\fulgens.exe
 ```
+
+**Install (Windows, per-user):** ekstrak ZIP release, salin `packaging\windows\install.ps1` dan `uninstall.ps1` ke folder hasil ekstrak (skrip installer tidak ikut di ZIP), lalu jalankan dari folder itu:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+# atau jalankan langsung dari repo: powershell -NoProfile -ExecutionPolicy Bypass -File packaging\windows\install.ps1 -SourceDir <folder hasil ekstrak>
+```
+
+Install per-user menyalin file ke `%LOCALAPPDATA%\Programs\Fulgens`, membuat shortcut Start Menu (opsional Desktop), dan menambah entri uninstall HKCU; uninstall lewat Settings &gt; Apps atau `uninstall.ps1` (`-RemoveData` untuk menghapus `%APPDATA%\Fulgens`). Jalur **Inno Setup** (`packaging/windows/fulgens.iss`) dan **winget** (`packaging/windows/winget/`, hash masih placeholder) disiapkan untuk rilis resmi yang sudah ditandatangani. Build CI macOS (`.dmg` universal) dan Linux (`.tar.gz` + `.deb`) memakai skrip di `packaging/` dan belum diverifikasi di host Windows ini. Belum ada signing/store distribution: build dev tidak ditandatangani, dan rilis publik tetap butuh signing resmi (SmartScreen/Gatekeeper/Play Protect tidak di-bypass).
 
 Detail perubahan per rilis ada di [CHANGELOG.md](CHANGELOG.md).
 
@@ -41,9 +60,9 @@ bukan binatang terbesar di hutan, tapi yang paling efisien.
 | **Shields** | `adblock-rust` (Brave, Mozilla Public License 2.0) + EasyList/EasyPrivacy/uBO-compatible + filter list updater + blocking **network-level** (jalan di Windows/WebView2; WKWebView/WebKitGTK menyusul) + cosmetic filter di semua platform |
 | **TurboDL** | Download engine Rust: HTTP Range multi-koneksi, resume, queue, speed limit, checksum, media sniffing; desain clean-room dari IDM/FDM/Motrix/Gopeed tanpa menyalin kode proprietary/copyleft |
 | **Feather** | Shell ~10&ndash;15 MB (runtime webview ikut OS), sleeping tabs, memory saver, cold start &lt; 300 ms |
-| **Magnetic UI** | Animasi fisika (spring), snapping, hover magnetik halus, command palette; GPU-composited; anti-AI-slop, aksesibel WCAG 2.2 AA |
-| **Universal** | Windows x64/ARM64, macOS universal, Linux x64/ARM64, Android multi-ABI, iOS; UI multi-bahasa (Fluent i18n) |
-| **Resmi** | Signing, notarization, MSIX/AAB/IPA, winget/Flathub/Play/App Store &mdash; **tanpa bypass keamanan** |
+| **Magnetic UI** | Animasi fisika (spring), snapping, hover magnetik halus, command palette (20 aksi + tab + bookmark/history), saran omnibox, find-in-page, chrome responsif sampai 480 px; GPU-composited; anti-AI-slop, aksesibel WCAG 2.2 AA |
+| **Universal** | Windows x64/ARM64, macOS universal, Linux x64/ARM64, Android multi-ABI, iOS; UI multi-bahasa (Fluent i18n, 113 key en/id). Pipeline build desktop 3 OS (Ubuntu/Windows/macOS) ada di CI; baru Windows yang terverifikasi lokal, mobile belum ada |
+| **Resmi** | Target: signing, notarization, MSIX/AAB/IPA, winget/Flathub/Play/App Store &mdash; **tanpa bypass keamanan**. Di alpha ini belum ada signing/notarization; build dev tidak ditandatangani dan jalur packaging disiapkan untuk rilis resmi |
 
 ## Peta repo
 
@@ -57,6 +76,9 @@ bukan binatang terbesar di hutan, tapi yang paling efisien.
 | [docs/SOURCES.md](docs/SOURCES.md) | Referensi eksternal & dependency: lisensi, versi, apa yang dipakai/dibuang, catatan kepatuhan |
 | [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) | Build matrix universal, jalur signing resmi per OS, store, auto-update, SBOM, biaya |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Atribusi dependency open source dan daftar filter runtime |
+| [.github/workflows/](.github/workflows/) | CI desktop 3 OS (`ci.yml`) dan pipeline rilis tag `v*` (`release.yml`) |
+| [packaging/](packaging/) | Skrip dan manifest paket desktop: Windows (zip, install per-user, Inno Setup, MSIX, winget), macOS (`Info.plist`, `.app`, DMG), Linux (`.desktop`, tar.gz, `.deb`, template Flatpak); lihat [packaging/README.md](packaging/README.md) |
+| [scripts/](scripts/) | Utilitas build, termasuk `make-icns.py` untuk `assets/fulgens.icns` |
 
 ## Ringkasan keputusan engine
 
@@ -82,7 +104,7 @@ Detail lengkap + trade-off di [docs/PLAN.md](docs/PLAN.md) dan [docs/ARCHITECTUR
 | Cream | `#F6EDE3` | Teks utama dark / muka red panda |
 | Maroon | `#3A1512` | Eye mask / elemen dekoratif brand |
 
-Icon: [`assets/fulgens-512.png`](assets/fulgens-512.png), PNG 16&ndash;512, [`assets/fulgens.ico`](assets/fulgens.ico), [`assets/fulgens.svg`](assets/fulgens.svg) (wrapper gambar).
+Icon: [`assets/fulgens-512.png`](assets/fulgens-512.png), PNG 16&ndash;512, [`assets/fulgens.ico`](assets/fulgens.ico), [`assets/fulgens.icns`](assets/fulgens.icns) (dibuat `scripts/make-icns.py`), [`assets/fulgens.svg`](assets/fulgens.svg) (wrapper gambar).
 
 ## Lisensi
 

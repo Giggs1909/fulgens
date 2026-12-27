@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Fulgens
+Comment=Lightweight Rust browser with Shields and TurboDL
+Exec=fulgens %U
+Icon=fulgens
+Terminal=false
+Categories=Network;WebBrowser;
+StartupWMClass=fulgens
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;
