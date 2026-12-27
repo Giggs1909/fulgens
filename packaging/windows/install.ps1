@@ -17,7 +17,7 @@
 param(
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Fulgens'),
     [string]$SourceDir = $PSScriptRoot,
-    [string]$Version = '0.3.0-alpha.5',
+    [string]$Version = '0.3.0-alpha.7',
     [switch]$NoDesktopShortcut
 )
 

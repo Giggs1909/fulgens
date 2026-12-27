@@ -26,18 +26,26 @@ use crate::{
 pub const EASYLIST_URL: &str = "https://easylist.to/easylist/easylist.txt";
 /// EasyPrivacy filter list URL (enabled by default).
 pub const EASYPRIVACY_URL: &str = "https://easylist.to/easylist/easyprivacy.txt";
-/// Optional uBlock Origin filters list URL. Not part of [`ShieldList::defaults`];
-/// enable it by adding [`ShieldList::ublock_filters`] to the runtime's lists.
+/// uBlock Origin filters list URL (enabled by default alongside EasyList and
+/// EasyPrivacy).
 pub const UBLOCK_FILTERS_URL: &str = "https://ublockorigin.github.io/uAssets/filters/filters.txt";
 /// Optional AdGuard Base filter URL (without EasyList). Not part of
 /// [`ShieldList::defaults`]; enable it with [`ShieldList::adguard_base`].
 pub const ADGUARD_BASE_URL: &str =
     "https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt";
+/// How long cached default lists stay fresh before [`ShieldsRuntime::needs_refresh`]
+/// asks for another fetch.
+pub const DEFAULT_REFRESH_AGE_SECS: u64 = 24 * 60 * 60;
+/// Identifier of the local list written by [`ShieldsRuntime::append_custom_rule`].
+pub const CUSTOM_LIST_ID: &str = "custom";
+/// Display name of the local custom rules list.
+pub const CUSTOM_LIST_NAME: &str = "Custom filters";
 
 const META_FILE: &str = "meta.json";
 const POLICY_FILE: &str = "policy.json";
 const LISTS_DIR: &str = "lists";
 const MAX_LIST_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_CUSTOM_RULE_BYTES: usize = 1024;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -77,18 +85,19 @@ impl ShieldList {
         Self::new("easyprivacy", "EasyPrivacy", EASYPRIVACY_URL)
     }
 
-    /// Default list set: EasyList and EasyPrivacy, both enabled.
+    /// Default list set: EasyList, EasyPrivacy, and uBlock Origin filters, all
+    /// enabled.
     pub fn defaults() -> Vec<Self> {
-        vec![Self::easylist(), Self::easyprivacy()]
+        vec![
+            Self::easylist(),
+            Self::easyprivacy(),
+            Self::ublock_filters(),
+        ]
     }
 
-    /// Optional uBlock Origin filters descriptor (disabled; set `enabled = true`
-    /// to opt in).
+    /// uBlock Origin filters descriptor (enabled by default).
     pub fn ublock_filters() -> Self {
-        Self {
-            enabled: false,
-            ..Self::new("ublock-filters", "uBlock filters", UBLOCK_FILTERS_URL)
-        }
+        Self::new("ublock-filters", "uBlock filters", UBLOCK_FILTERS_URL)
     }
 
     /// Optional AdGuard Base descriptor without EasyList (disabled; set
@@ -191,8 +200,9 @@ pub struct ShieldsRuntime {
 }
 
 impl ShieldsRuntime {
-    /// Creates a runtime for `data_dir` with [`ShieldList::defaults`] (EasyList
-    /// + EasyPrivacy), loading `policy.json` and cached lists from disk.
+    /// Creates a runtime for `data_dir` with [`ShieldList::defaults`] (EasyList,
+    /// EasyPrivacy and uBlock filters), loading `policy.json` and cached lists
+    /// from disk.
     ///
     /// Cached lists added offline with [`ShieldsRuntime::add_list_from_text`]
     /// under an id outside the default set are adopted as enabled lists so they
@@ -211,7 +221,12 @@ impl ShieldsRuntime {
         }
         if !extra.is_empty() {
             for id in extra {
-                runtime.lists.push(ShieldList::new(id.clone(), id, ""));
+                let name = if id == CUSTOM_LIST_ID {
+                    CUSTOM_LIST_NAME
+                } else {
+                    id.as_str()
+                };
+                runtime.lists.push(ShieldList::new(id.clone(), name, ""));
             }
             runtime.rebuild();
         }
@@ -429,21 +444,84 @@ impl ShieldsRuntime {
         Ok(rules)
     }
 
-    /// Blocking conditional GET for every enabled list.
+    /// Adds a local filter rule (for example `example.com##.sponsored` from the
+    /// element zapper) to `<data>/shields/lists/list-custom.txt`, enables the
+    /// custom list and rebuilds the engine. Returns `false` when the exact rule
+    /// was already present. Rules may not be empty, multiline or longer than
+    /// 1024 bytes.
+    pub fn append_custom_rule(&mut self, rule: &str) -> Result<bool, ShieldsError> {
+        let rule = rule.trim();
+        if rule.is_empty() || rule.len() > MAX_CUSTOM_RULE_BYTES || rule.contains(['\r', '\n']) {
+            return Err(ShieldsError::InvalidRule(rule.to_owned()));
+        }
+        let path = self.list_path(CUSTOM_LIST_ID);
+        let mut text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(error.into()),
+        };
+        if text.lines().any(|line| line.trim() == rule) {
+            return Ok(false);
+        }
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(rule);
+        text.push('\n');
+        write_atomic(&path, text.as_bytes())?;
+        self.meta.insert(
+            CUSTOM_LIST_ID.to_owned(),
+            ListCacheMeta {
+                fetched_at: now_unix(),
+                rule_count: count_rule_lines(&text),
+                ..ListCacheMeta::default()
+            },
+        );
+        self.save_meta()?;
+        match self.lists.iter_mut().find(|list| list.id == CUSTOM_LIST_ID) {
+            Some(list) => {
+                list.enabled = true;
+                list.name = CUSTOM_LIST_NAME.to_owned();
+            }
+            None => self
+                .lists
+                .push(ShieldList::new(CUSTOM_LIST_ID, CUSTOM_LIST_NAME, "")),
+        }
+        self.rebuild();
+        Ok(true)
+    }
+
+    /// Whether any enabled remote list is missing its cache, has no fetch
+    /// timestamp, or was last fetched at least `max_age_secs` ago. Local lists
+    /// without a URL never trigger a refresh.
+    pub fn needs_refresh(&self, max_age_secs: u64) -> bool {
+        let now = now_unix();
+        self.lists.iter().filter(|list| list.enabled).any(|list| {
+            if list.url.trim().is_empty() {
+                return false;
+            }
+            let cached = self.cache_file(&list.id).is_some_and(|path| path.is_file());
+            let fetched_at = self.meta.get(&list.id).map_or(0, |meta| meta.fetched_at);
+            !cached || fetched_at == 0 || now.saturating_sub(fetched_at) >= max_age_secs
+        })
+    }
+
+    /// Blocking conditional GET for every enabled list with a source URL.
     ///
-    /// Sends `If-None-Match` / `If-Modified-Since` when a cached list and its
+    /// Local lists (empty URL, e.g. the custom-rules list) are skipped. Sends
+    /// `If-None-Match` / `If-Modified-Since` when a cached list and its
     /// validators exist. A `200` atomically replaces the cached text and
     /// metadata and rebuilds the engine; a `304` keeps the cached text and only
     /// bumps `fetched_at`. Failures leave the cached list and its metadata
     /// untouched and are reported in the returned status for that list.
     ///
-    /// Each enabled list produces exactly one result, in descriptor order.
+    /// Each enabled remote list produces exactly one result, in descriptor order.
     pub fn refresh(&mut self) -> Vec<ListRefreshResult> {
         let agent = http_agent();
         let targets: Vec<ShieldList> = self
             .lists
             .iter()
-            .filter(|list| list.enabled)
+            .filter(|list| list.enabled && !list.url.trim().is_empty())
             .cloned()
             .collect();
         let mut results = Vec::with_capacity(targets.len());
@@ -833,7 +911,7 @@ mod tests {
     #[test]
     fn default_list_descriptors() {
         let defaults = ShieldList::defaults();
-        assert_eq!(defaults.len(), 2);
+        assert_eq!(defaults.len(), 3);
         assert_eq!(defaults[0].id, "easylist");
         assert_eq!(defaults[0].name, "EasyList");
         assert_eq!(defaults[0].url, "https://easylist.to/easylist/easylist.txt");
@@ -845,19 +923,20 @@ mod tests {
             "https://easylist.to/easylist/easyprivacy.txt"
         );
         assert!(defaults[1].enabled);
+        assert_eq!(defaults[2].id, "ublock-filters");
+        assert_eq!(defaults[2].name, "uBlock filters");
+        assert_eq!(defaults[2].url, UBLOCK_FILTERS_URL);
+        assert!(defaults[2].enabled);
         assert_eq!(EASYLIST_URL, defaults[0].url);
         assert_eq!(EASYPRIVACY_URL, defaults[1].url);
 
         let ublock = ShieldList::ublock_filters();
         let adguard = ShieldList::adguard_base();
-        assert!(!ublock.enabled && !adguard.enabled);
+        assert!(ublock.enabled && !adguard.enabled);
         assert!(ublock.url.starts_with("https://") && adguard.url.starts_with("https://"));
         assert_ne!(ublock.id, adguard.id);
-        assert!(
-            defaults
-                .iter()
-                .all(|list| list.id != ublock.id && list.id != adguard.id)
-        );
+        assert!(defaults.iter().all(|list| list.id != adguard.id));
+        assert_eq!(defaults[2], ublock);
     }
 
     #[test]
@@ -1078,9 +1157,9 @@ mod tests {
     fn offline_add_list_from_text_blocks_and_survives_restart() {
         let dir = temp_data_dir("offline");
         let mut runtime = ShieldsRuntime::new(&dir);
-        assert_eq!(runtime.lists().len(), 2);
-        assert_eq!(runtime.add_list_from_text("local", LIST_V1).unwrap(), 2);
         assert_eq!(runtime.lists().len(), 3);
+        assert_eq!(runtime.add_list_from_text("local", LIST_V1).unwrap(), 2);
+        assert_eq!(runtime.lists().len(), 4);
         let statuses = runtime.list_statuses();
         let local = statuses
             .iter()
@@ -1137,6 +1216,86 @@ mod tests {
             fresh.add_list_from_text("", "||x^"),
             Err(ShieldsError::InvalidListId(_))
         ));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn needs_refresh_tracks_missing_stale_and_local_lists() {
+        let dir = temp_data_dir("stale");
+        let mut runtime = ShieldsRuntime::with_lists(
+            &dir,
+            vec![ShieldList::new(
+                "test",
+                "Test",
+                "http://127.0.0.1:1/list.txt",
+            )],
+        );
+        assert!(runtime.needs_refresh(DEFAULT_REFRESH_AGE_SECS));
+        runtime.add_list_from_text("test", LIST_V1).unwrap();
+        assert!(!runtime.needs_refresh(DEFAULT_REFRESH_AGE_SECS));
+
+        runtime.meta.get_mut("test").unwrap().fetched_at = 1;
+        assert!(runtime.needs_refresh(DEFAULT_REFRESH_AGE_SECS));
+
+        let mut local = ShieldsRuntime::with_lists(&dir, Vec::new());
+        local.add_list_from_text("local", LIST_V1).unwrap();
+        assert!(!local.needs_refresh(DEFAULT_REFRESH_AGE_SECS));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn append_custom_rule_deduplicates_and_persists() {
+        let dir = temp_data_dir("custom-rule");
+        let mut runtime = ShieldsRuntime::with_lists(&dir, Vec::new());
+        assert!(runtime.append_custom_rule("example.com##.zapped").unwrap());
+        assert!(
+            !runtime
+                .append_custom_rule("  example.com##.zapped  ")
+                .unwrap()
+        );
+        assert!(
+            runtime
+                .cosmetic_css("https://example.com/page")
+                .contains(".zapped")
+        );
+        assert_eq!(runtime.lists().len(), 1);
+        assert_eq!(runtime.lists()[0].id, CUSTOM_LIST_ID);
+        assert_eq!(runtime.lists()[0].name, CUSTOM_LIST_NAME);
+        assert!(runtime.lists()[0].enabled);
+        assert_eq!(runtime.list_meta(CUSTOM_LIST_ID).unwrap().rule_count, 1);
+
+        assert!(matches!(
+            runtime.append_custom_rule(""),
+            Err(ShieldsError::InvalidRule(_))
+        ));
+        assert!(matches!(
+            runtime.append_custom_rule("a.example##.ad\nb.example##.ad"),
+            Err(ShieldsError::InvalidRule(_))
+        ));
+        assert!(matches!(
+            runtime.append_custom_rule(&"x".repeat(MAX_CUSTOM_RULE_BYTES + 1)),
+            Err(ShieldsError::InvalidRule(_))
+        ));
+        drop(runtime);
+
+        let mut restarted = ShieldsRuntime::new(&dir);
+        let custom = restarted
+            .lists()
+            .iter()
+            .find(|list| list.id == CUSTOM_LIST_ID)
+            .unwrap();
+        assert!(custom.enabled);
+        assert_eq!(custom.name, CUSTOM_LIST_NAME);
+        assert!(
+            restarted
+                .cosmetic_css("https://example.com/other")
+                .contains(".zapped")
+        );
+        assert!(
+            !restarted
+                .append_custom_rule("example.com##.zapped")
+                .unwrap()
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

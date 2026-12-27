@@ -23,7 +23,7 @@ use fulgens_core::theme::{ThemeName, ThemeTokens};
 use fulgens_download::{
     DownloadEngine, DownloadRequest, DownloadSnapshot, DownloadStatus, MAX_CONNECTIONS,
 };
-use fulgens_shields::{CosmeticResult, ShieldLevel, ShieldsRuntime};
+use fulgens_shields::{CosmeticResult, RefreshStatus, ShieldLevel, ShieldsRuntime};
 use serde::{Deserialize, Serialize};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -37,6 +37,7 @@ use wry::{NewWindowResponse, PageLoadEvent, Rect, WebView, WebViewBuilder};
 
 #[cfg(target_os = "windows")]
 mod intercept;
+mod mods;
 
 const APP_NAME: &str = "Fulgens";
 const CHROME_URL: &str = "fulgens://localhost/index.html";
@@ -77,10 +78,16 @@ const START_CSS: &str = include_str!("chrome/start.css");
 const START_JS: &str = include_str!("chrome/start.js");
 const APP_ICON_PNG: &[u8] = include_bytes!("../assets/fulgens-256.png");
 const LOGO_PNG: &[u8] = include_bytes!("../assets/fulgens-128.png");
+const YOUTUBE_ADBLOCK_SCRIPT: &str = include_str!("youtube_adblock.js");
+const ZAPPER_SCRIPT: &str = include_str!("zapper.js");
+
+/// Periodic check for stale Shields lists (the runtime refreshes them at most
+/// once per `DEFAULT_REFRESH_AGE_SECS`).
+const SHIELDS_TIMER_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// Every Fluent key shipped in `locales/*/main.txt`. The chrome snapshot
 /// exposes the same keys with `-` replaced by `_`.
-const I18N_KEYS: [&str; 129] = [
+const I18N_KEYS: [&str; 135] = [
     "app-name",
     "tab-new",
     "tab-close",
@@ -210,6 +217,12 @@ const I18N_KEYS: [&str; 129] = [
     "downloads-add-connections",
     "settings-speed-limit",
     "settings-speed-limit-desc",
+    "shields-zap",
+    "shields-zap-hint",
+    "shields-refreshing",
+    "mods-title",
+    "mods-hint",
+    "mods-empty",
 ];
 
 fn main() {
@@ -744,6 +757,7 @@ struct ShieldsView {
     blocked: u64,
     lists: usize,
     updated: Option<u64>,
+    refreshing: bool,
 }
 
 /// Download entry exposed to the chrome UI.
@@ -1054,6 +1068,13 @@ enum UserEvent {
     DownloadsTick,
     /// Sent by the shields refresh worker with the rebuilt runtime.
     ShieldsRefreshed(Box<ShieldsRuntime>),
+    /// Periodic timer; refreshes lists only when they are stale.
+    ShieldsTimer,
+    /// Sent by a tab's zapper overlay with the chosen CSS selector.
+    ZapperPick {
+        id: u64,
+        selector: String,
+    },
     /// Sent by the WebView2 request guard when a request is blocked.
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     ShieldsBlocked,
@@ -1132,6 +1153,11 @@ enum ChromeCommand {
         #[serde(default = "default_true")]
         forward: bool,
     },
+    StartZapper,
+    SetModEnabled {
+        id: String,
+        enabled: bool,
+    },
 }
 
 fn default_true() -> bool {
@@ -1170,6 +1196,7 @@ struct Snapshot<'a> {
     strings: &'a Strings,
     panel: Panel,
     shields: ShieldsView,
+    mods: Vec<mods::ModView>,
     downloads: Vec<DownloadView>,
     speed_limit_kbps: u32,
     bookmarks: &'a [LinkEntry],
@@ -1197,6 +1224,7 @@ struct App {
     panel: Panel,
     shields: Arc<Mutex<ShieldsRuntime>>,
     refreshing_shields: bool,
+    mods: mods::ModsRuntime,
     /// Throttles snapshot pushes triggered by blocked requests.
     last_shields_notice: Instant,
     data_dir: PathBuf,
@@ -1287,6 +1315,29 @@ fn build_chrome(
         .build_as_child(window)
 }
 
+fn is_youtube_host(host: &str) -> bool {
+    host == "youtube.com" || host.ends_with(".youtube.com") || host == "youtu.be"
+}
+
+/// Initialization script injected before page scripts run: YouTube adblock on
+/// YouTube hosts, cosmetic filters, and rewritten web mods.
+fn tab_init_script(url: &str, shields: &ShieldsRuntime, mods: &mods::ModsRuntime) -> String {
+    let mut script = String::new();
+    if !is_web_url(url) {
+        return script;
+    }
+    if web_host(url).is_some_and(|host| is_youtube_host(&host)) {
+        script.push_str(YOUTUBE_ADBLOCK_SCRIPT);
+        script.push('\n');
+    }
+    if let Some(cosmetic) = cosmetic_script(&shields.cosmetic_resources(url)) {
+        script.push_str(&cosmetic);
+        script.push('\n');
+    }
+    script.push_str(&mods.script_for_url(url));
+    script
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_tab(
     window: &Window,
@@ -1294,6 +1345,7 @@ fn build_tab(
     url: &str,
     bounds: Rect,
     visible: bool,
+    init_script: String,
     proxy: EventLoopProxy<UserEvent>,
     server: Arc<Mutex<ServeState>>,
     shields: Arc<Mutex<ShieldsRuntime>>,
@@ -1303,13 +1355,24 @@ fn build_tab(
     let nav_proxy = proxy.clone();
     let block_proxy = proxy.clone();
     let title_proxy = proxy.clone();
+    let ipc_proxy = proxy.clone();
     let load_proxy = proxy;
-    let webview = WebViewBuilder::new()
-        .with_url(to_wry_url(url))
+    let mut builder = WebViewBuilder::new()
         .with_bounds(bounds)
         .with_visible(visible)
         .with_custom_protocol("fulgens".into(), move |_webview_id, request| {
             serve_request(&server, &request)
+        })
+        .with_ipc_handler(move |request: Request<String>| {
+            let body = request.into_body();
+            if let Some(selector) = body.strip_prefix("fulgens-zap:")
+                && !selector.is_empty()
+            {
+                let _ = ipc_proxy.send_event(UserEvent::ZapperPick {
+                    id,
+                    selector: selector.to_owned(),
+                });
+            }
         })
         .with_navigation_handler(move |raw| {
             let url = from_wry_url(&raw);
@@ -1331,14 +1394,22 @@ fn build_tab(
                 url: from_wry_url(&raw),
             });
         })
-        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-        .build_as_child(window)?;
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny);
+    if !init_script.is_empty() {
+        builder = builder.with_initialization_script(init_script);
+    }
+    let webview = builder.build_as_child(window)?;
+    // Install the request guard before the first navigation so the initial
+    // document request is filtered too.
     #[cfg(target_os = "windows")]
     intercept::install_request_guard(&webview, shields, page_url, move || {
         let _ = block_proxy.send_event(UserEvent::ShieldsBlocked);
     });
     #[cfg(not(target_os = "windows"))]
     let _ = (&page_url, &shields, &block_proxy);
+    if let Err(err) = webview.load_url(&to_wry_url(url)) {
+        eprintln!("fulgens: failed to start navigation to {url}: {err}");
+    }
     Ok(webview)
 }
 
@@ -1364,6 +1435,7 @@ impl App {
             downloads.set_speed_limit(u64::from(config.downloads.speed_limit_kbps) * 1024);
         }
         let shields = Arc::new(Mutex::new(ShieldsRuntime::new(data_dir.clone())));
+        let mods = mods::ModsRuntime::load(&data_dir);
         let tick_active = Arc::new(AtomicBool::new(false));
         {
             let proxy = proxy.clone();
@@ -1375,6 +1447,17 @@ impl App {
                         continue;
                     }
                     if proxy.send_event(UserEvent::DownloadsTick).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        {
+            let proxy = proxy.clone();
+            thread::spawn(move || {
+                loop {
+                    thread::sleep(SHIELDS_TIMER_INTERVAL);
+                    if proxy.send_event(UserEvent::ShieldsTimer).is_err() {
                         break;
                     }
                 }
@@ -1398,6 +1481,7 @@ impl App {
             panel: Panel::None,
             shields,
             refreshing_shields: false,
+            mods,
             last_shields_notice: Instant::now(),
             data_dir,
             downloads,
@@ -1407,7 +1491,9 @@ impl App {
             server,
             proxy,
         };
-        let needs_refresh = app.shields_lock().stats().lists_cached == 0;
+        let needs_refresh = app
+            .shields_lock()
+            .needs_refresh(fulgens_shields::DEFAULT_REFRESH_AGE_SECS);
         app.relayout();
         let (urls, active_index) = load_session(&app.session_path);
         app.restore_tabs(&urls, active_index)?;
@@ -1525,12 +1611,17 @@ impl App {
         let bounds = window_logical_size(&self.window)
             .map(|(width, height)| layout_rects(width, height, self.config.tabs.vertical_tabs).1)
             .unwrap_or_default();
+        let init_script = {
+            let shields = self.shields_lock();
+            tab_init_script(&url, &shields, &self.mods)
+        };
         let webview = build_tab(
             &self.window,
             id,
             &url,
             bounds,
             visible,
+            init_script,
             self.proxy.clone(),
             Arc::clone(&self.server),
             Arc::clone(&self.shields),
@@ -1834,6 +1925,7 @@ impl App {
             blocked: stats.blocked_requests,
             lists: stats.lists_enabled,
             updated: stats.last_updated,
+            refreshing: self.refreshing_shields,
         }
     }
 
@@ -1849,19 +1941,101 @@ impl App {
         }
     }
 
-    fn inject_cosmetic_filters(&self, id: u64, url: &str) {
+    /// Combined cosmetic-filters + mods script for a web tab, or empty.
+    fn page_assist_script(&self, url: &str) -> String {
         if !is_web_url(url) {
+            return String::new();
+        }
+        let mut script = String::new();
+        if let Some(cosmetic) = cosmetic_script(&self.shields_lock().cosmetic_resources(url)) {
+            script.push_str(&cosmetic);
+            script.push('\n');
+        }
+        script.push_str(&self.mods.script_for_url(url));
+        script
+    }
+
+    fn inject_cosmetic_filters(&self, id: u64, url: &str) {
+        let script = self.page_assist_script(url);
+        if script.trim().is_empty() {
             return;
         }
-        let resources = self.shields_lock().cosmetic_resources(url);
-        let Some(script) = cosmetic_script(&resources) else {
-            return;
-        };
         let Some(tab) = self.tabs.iter().find(|tab| tab.id == id) else {
             return;
         };
         if let Err(err) = tab.webview.evaluate_script(&script) {
-            eprintln!("fulgens: failed to inject cosmetic filters into tab {id}: {err}");
+            eprintln!("fulgens: failed to inject page filters into tab {id}: {err}");
+        }
+    }
+
+    /// Re-applies cosmetic filters and mods to every open web tab.
+    fn inject_page_assist_all(&self) {
+        for tab in &self.tabs {
+            self.inject_cosmetic_filters(tab.id, &tab.url);
+        }
+    }
+
+    fn start_zapper(&mut self) {
+        let Some(page_url) = self.active_tab().map(|tab| tab.url.clone()) else {
+            return;
+        };
+        if !is_web_url(&page_url) {
+            eprintln!("fulgens: zapper needs a web page");
+            return;
+        }
+        // The panel overlay covers the whole window; close it so the page is clickable.
+        if self.panel != Panel::None {
+            self.panel = Panel::None;
+            self.relayout();
+            self.push_snapshot();
+        }
+        let Some(tab) = self.active_tab() else {
+            return;
+        };
+        if let Err(err) = tab.webview.evaluate_script(ZAPPER_SCRIPT) {
+            eprintln!(
+                "fulgens: failed to start the zapper in tab {}: {err}",
+                tab.id
+            );
+        }
+    }
+
+    fn handle_zapper_pick(&mut self, id: u64, selector: &str) {
+        let selector = selector.trim();
+        if selector.is_empty() || selector.len() > 300 || selector.contains(['\r', '\n', '\0']) {
+            eprintln!("fulgens: ignoring invalid zapper selector");
+            return;
+        }
+        let Some(url) = self
+            .tabs
+            .iter()
+            .find(|tab| tab.id == id)
+            .map(|tab| tab.url.clone())
+        else {
+            return;
+        };
+        let Some(host) = web_host(&url) else {
+            return;
+        };
+        let rule = format!("{host}##{selector}");
+        match self.shields_lock().append_custom_rule(&rule) {
+            Ok(added) => {
+                if added {
+                    self.inject_page_assist_all();
+                }
+                self.push_snapshot();
+            }
+            Err(err) => eprintln!("fulgens: failed to save zapped rule {rule}: {err}"),
+        }
+    }
+
+    fn set_mod_enabled(&mut self, id: &str, enabled: bool) {
+        match self.mods.set_enabled(id, enabled) {
+            Ok(()) => {
+                self.inject_page_assist_all();
+                self.push_snapshot();
+            }
+            Err(err) => eprintln!("fulgens: failed to update mod {id}: {err}"),
         }
     }
 
@@ -1886,7 +2060,11 @@ impl App {
         let proxy = self.proxy.clone();
         thread::spawn(move || {
             let mut worker = ShieldsRuntime::new(data_dir);
-            let _ = worker.refresh();
+            for result in worker.refresh() {
+                if let RefreshStatus::Failed(message) = result.status {
+                    eprintln!("fulgens: failed to refresh {}: {message}", result.id);
+                }
+            }
             let _ = proxy.send_event(UserEvent::ShieldsRefreshed(Box::new(worker)));
         });
     }
@@ -2071,6 +2249,7 @@ impl App {
             strings: &self.strings,
             panel: self.panel,
             shields: self.shields_view(),
+            mods: self.mods.views(),
             downloads: self.download_views(),
             speed_limit_kbps: self.config.downloads.speed_limit_kbps,
             bookmarks: &self.bookmarks,
@@ -2195,8 +2374,18 @@ impl App {
                     }
                 }
                 self.refreshing_shields = false;
+                self.inject_page_assist_all();
                 self.push_snapshot();
             }
+            UserEvent::ShieldsTimer => {
+                if self
+                    .shields_lock()
+                    .needs_refresh(fulgens_shields::DEFAULT_REFRESH_AGE_SECS)
+                {
+                    self.refresh_shields();
+                }
+            }
+            UserEvent::ZapperPick { id, selector } => self.handle_zapper_pick(id, &selector),
             UserEvent::ShieldsBlocked => self.on_shields_blocked(),
         }
     }
@@ -2232,6 +2421,8 @@ impl App {
             ChromeCommand::SetPanel { panel } => self.set_panel(panel),
             ChromeCommand::SetShieldLevel { host, level } => self.set_shield_level(&host, level),
             ChromeCommand::RefreshShields => self.refresh_shields(),
+            ChromeCommand::StartZapper => self.start_zapper(),
+            ChromeCommand::SetModEnabled { id, enabled } => self.set_mod_enabled(&id, enabled),
             ChromeCommand::DownloadAdd { url, connections } => self.download_add(&url, connections),
             ChromeCommand::SetSpeedLimit { kbps } => self.set_speed_limit(kbps),
             ChromeCommand::OpenDownloadsDir => self.open_downloads_dir(),
@@ -3011,6 +3202,20 @@ mod tests {
         let reader =
             serde_json::from_str::<ChromeCommand>(r#"{"cmd":"reader_mode"}"#).expect("reader");
         assert!(matches!(reader, ChromeCommand::ReaderMode));
+        let zapper =
+            serde_json::from_str::<ChromeCommand>(r#"{"cmd":"start_zapper"}"#).expect("zapper");
+        assert!(matches!(zapper, ChromeCommand::StartZapper));
+        let mod_command = serde_json::from_str::<ChromeCommand>(
+            r#"{"cmd":"set_mod_enabled","id":"spotify-web","enabled":false}"#,
+        )
+        .expect("set mod enabled");
+        assert!(matches!(
+            mod_command,
+            ChromeCommand::SetModEnabled {
+                id,
+                enabled: false
+            } if id == "spotify-web"
+        ));
     }
 
     #[test]
@@ -3031,7 +3236,9 @@ mod tests {
                 blocked: 0,
                 lists: 0,
                 updated: None,
+                refreshing: false,
             },
+            mods: Vec::new(),
             downloads: Vec::new(),
             speed_limit_kbps: 0,
             bookmarks: &[],
@@ -3064,7 +3271,9 @@ mod tests {
                 blocked: 0,
                 lists: 0,
                 updated: None,
+                refreshing: false,
             },
+            mods: Vec::new(),
             downloads: Vec::new(),
             speed_limit_kbps: 512,
             bookmarks: &[],
@@ -3185,7 +3394,7 @@ mod tests {
 
     #[test]
     fn i18n_key_table_lists_every_chrome_string_once() {
-        assert_eq!(I18N_KEYS.len(), 129);
+        assert_eq!(I18N_KEYS.len(), 135);
         let unique: HashSet<&str> = I18N_KEYS.into_iter().collect();
         assert_eq!(unique.len(), I18N_KEYS.len());
     }

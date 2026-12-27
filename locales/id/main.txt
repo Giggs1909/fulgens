@@ -127,3 +127,10 @@ downloads-paste = Tempel URL
 downloads-add-connections = Koneksi paralel
 settings-speed-limit = Batas kecepatan unduhan (KB/s, 0 = tanpa batas)
 settings-speed-limit-desc = Berlaku untuk semua unduhan TurboDL. 0 berarti tanpa batas.
+
+shields-zap = Zap elemen
+shields-zap-hint = Klik iklan atau elemen yang mengganggu di halaman untuk menyembunyikannya di situs ini.
+shields-refreshing = Menyegarkan daftar…
+mods-title = Mod
+mods-hint = Tweaked gaya Morphe/Xposed yang ditulis ulang dan disuntikkan ke situs yang cocok. Hook Xposed Android native tidak tersedia di WebView desktop.
+mods-empty = Tidak ada mod.

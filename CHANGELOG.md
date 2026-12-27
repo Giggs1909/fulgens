@@ -3,6 +3,39 @@
 Semua perubahan penting Fulgens dicatat di file ini. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [0.3.0-alpha.7] - 2026-12-27
+
+Shields di-upgrade dengan source adblock engine Rust milik Brave yang di-vendor ke repo, daftar default diperluas, refresh otomatis, zapper elemen, script YouTube, dan subsistem Mods gaya Morphe/Xposed yang ditulis ulang untuk WebView.
+
+### Added
+
+- **Brave adblock engine di repo**: source crate `adblock` 0.14.0 (upstream `https://github.com/brave/adblock-rust/`, commit `c69c8156e8eaa3bdf66545127e3c1915fe7dd7a9`, lisensi MPL-2.0) di-vendor di `vendor/adblock-rust/` dan di-exclude dari Cargo workspace; `crates/fulgens-shields/Cargo.toml` menautkannya lewat path dependency. Provenance dan catatan update ada di `vendor/adblock-rust/FULGENS-VENDOR.md`. Placeholder komentar di `vendor/adblock-rust/tests/` ditambahkan agar `cargo fmt --all` bisa me-resolve deklarasi `#[path = "../tests/..."]` dari paket crates.io; source library tidak diubah.
+- **Shields default & refresh**: daftar default aktif kini EasyList + EasyPrivacy + uBlock Origin filters; AdGuard Base tetap opsional/nonaktif. `ShieldsRuntime::needs_refresh` memeriksa daftar remote yang enabled tapi belum ada cache, belum pernah di-fetch, atau lebih tua dari `DEFAULT_REFRESH_AGE_SECS` (86.400 detik); daftar lokal tanpa URL dilewati. Startup mengecek staleness, timer periodik 6 jam (`SHIELDS_TIMER_INTERVAL`) memicu refresh saat perlu, dan kegagalan fetch dilog (`RefreshStatus::Failed`).
+- **Custom filters**: list `custom` ("Custom filters", `lists/list-custom.txt`) dan `ShieldsRuntime::append_custom_rule` dengan validasi non-kosong, satu baris, maksimal 1.024 byte, dedupe, lalu rebuild engine.
+- **Zapper elemen**: tombol `#shields-zap` di panel Shields mengirim `{"cmd":"start_zapper"}`; panel ditutup dulu lalu `src/zapper.js` menyuntik overlay picker ke tab aktif (highlight box + label selector). Klik mengirim IPC `fulgens-zap:<selector>` ke shell (`UserEvent::ZapperPick`), Esc membatalkan; shell memvalidasi selector (maks 300 karakter, tanpa CR/LF/NUL), menambah `<host>##<selector>` ke custom list, dan re-inject cosmetic ke semua tab web.
+- **YouTube adblock**: `src/youtube_adblock.js` hanya aktif di host `youtube.com`/subdomain/`youtu.be`; membersihkan `adPlacements`, `playerAds`, `adSlots`, `adBreakHeartbeatParams`, `adParams`, `adBreakParams` dari `ytInitialPlayerResponse`/`ytInitialData` dan response fetch/XHR `/youtubei/v1/player|next`, menyembunyikan selector iklan, serta mute/seek/klik tombol skip saat ad playing.
+- **Subsistem Mods (rewritten Morphe/Xposed-style)**: `src/mods.rs` (`ModsRuntime`, `ModView`) memuat/menyimpan toggle di `<data>/mods.json` (default semua aktif) dan menghasilkan script per URL. Tiga mod bawaan: `spotify-web` (sembunyikan/mute/skip iklan + upsell di `open.spotify.com`), `instaeclipse-web` (sembunyikan post/story sponsored & suggested, longgarkan copy/context menu di `instagram.com`), dan `nexalloy-web` (unlock copy/select/context menu di semua situs). Efek memakai atribut `data-fulgens-*` di `<html>` sehingga mematikan toggle langsung menonaktifkan efek saat re-inject.
+- **UI Chrome**: badge jumlah request diblokir di `#shields-button`, status `Refreshing lists…` + tombol refresh disabled saat refresh, tombol + hint zapper di panel Shields, dan kartu "Mods" di panel Settings (`#mods-list`) dengan switch per-mod yang mengirim `{"cmd":"set_mod_enabled","id":"...","enabled":bool}`.
+- **i18n**: 6 key Fluent baru &mdash; `shields-zap`, `shields-zap-hint`, `shields-refreshing`, `mods-title`, `mods-hint`, `mods-empty` &mdash; di `locales/en/main.txt` dan `locales/id/main.txt`; `I18N_KEYS` menjadi 135 key.
+- **Test baru**: unit test `ModsRuntime` (persistensi toggle, penolakan id tak dikenal, script per domain + toggle off), plus assertion parsing command `start_zapper` dan `set_mod_enabled`; `fulgens-shields` naik ke 23 test + 1 doctest (custom rule, `needs_refresh`, default list, skip list kosong).
+
+### Changed
+
+- Versi dinaikkan ke `0.3.0-alpha.7`.
+- **Urutan request guard**: `build_tab` sekarang membangun WebView tanpa `.with_url`, menyuntik initialization script (YouTube + cosmetic + mods) dan IPC handler zapper lebih dulu, memasang request guard WebView2, baru memanggil `load_url`; request dokumen pertama ikut terfilter.
+- **Injeksi berlapis**: initialization script berjalan sebelum script halaman; `PageLoadEvent::Finished` dan `ShieldsRefreshed`/perubahan mod/zapper melakukan re-inject ke tab; refresh memperbarui runtime dan cosmetic semua tab.
+- `ShieldsView` mendapat field `refreshing`; snapshot chrome mendapat field `mods`; `App` menyimpan `mods::ModsRuntime`.
+- `refresh_shields` melaporkan daftar yang gagal ke stderr tanpa menggagalkan refresh daftar lain.
+- Release workflow kini men-stage dan mengunggah executable mentah Windows/Linux/macOS + sidecar `.sha256` otomatis untuk rilis berikutnya.
+
+### Known gaps
+
+- **Native Xposed/LSPosed tidak bisa jalan di desktop WebView2**: tidak ada runtime hook native Android/iOS di repo ini (shell Android/iOS belum ada). Mods yang tersedia adalah tweak web yang ditulis ulang dan disuntikkan ke halaman; bukan modul Xposed native, sehingga tidak meng-hook proses aplikasi native Spotify/Instagram.
+- Intersep request jaringan tetap Windows/WebView2 saja; build Linux/macOS belum memblokir request jaringan.
+- Selector/cosmetic yang disuntikkan setelah load bisa melewatkan elemen dinamis paling awal (initialization script membantu untuk dokumen awal); `$redirect`/`$removeparam` belum diterapkan.
+- Mod web bergantung pada selector/struktur DOM situs target yang bisa berubah kapan saja; toggle on/off memerlukan re-inject dan tidak menjamin semua iklan/aplikasi native tertangani.
+- Belum ada signing/notarization, MSIX, Flatpak/AppImage terbit, winget resmi, auto-update bertanda tangan, atau paket mobile.
+
 ## [0.3.0-alpha.6] - 2026-12-27
 
 TurboDL download manager di shell desktop mendapat kontrol koneksi paralel per-download, limit kecepatan global, tombol paste URL, dan info speed/ETA/connections live, plus 6 key Fluent baru.
@@ -22,23 +55,80 @@ TurboDL download manager di shell desktop mendapat kontrol koneksi paralel per-d
 - i18n naik dari 123 ke 129 key Fluent di `locales/en/main.txt` dan `locales/id/main.txt` (`I18N_KEYS` panjang 129).
 - Command palette tetap 23 aksi; tidak ada aksi palette baru.
 - Snapshot chrome bertambah field top-level `speed_limit_kbps`; tiap download membawa `connections` dan `bytes_per_sec`.
+- Distribusi `v0.3.0-alpha.6` kini juga menyertakan executable mentah (raw) Windows/Linux/macOS + sidecar `.sha256` (diunggah post-release via API ke release `499305572`).
 
 ### CI & distribusi
 
-- CI (`.github/workflows/ci.yml`) dan release workflow (`.github/workflows/release.yml`) untuk `v0.3.0-alpha.6` **belum dijalankan**; belum ada run id, hash, ukuran aset, atau ZIP alpha.6 yang bisa dicatat.
-- Manifest winget di `packaging/windows/winget/` masih dipatok ke `0.3.0-alpha.5` (`59aab5f5…`) dan baru bisa di-update setelah rilis alpha.6 menerbitkan ZIP baru (ambil sha256 dari aset `.sha256` rilis).
-- Fakta rilis `v0.3.0-alpha.5` (CI run `52071603812`/`52071607496`, release run `52071607489`, sha256 ZIP `59aab5f5…`) tetap berlaku untuk alpha.5 dan tidak berubah.
+- **CI (`.github/workflows/ci.yml`)**: hijau di Ubuntu, Windows, dan macOS untuk commit `c589bb0` &mdash; run
+  `52075777500` (branch `main`) dan run `52075781592` (tag `v0.3.0-alpha.6`).
+- **Release (`.github/workflows/release.yml`)**: run `52075781763` sukses (job `meta` `161020733876`,
+  `build-windows` `161020791870`, `build-macos` `161020791866`, `build-linux` `161020791941`, `release`
+  `161026371134`) dan otomatis menerbitkan rilis `v0.3.0-alpha.6` sebagai rilis normal (`prerelease=false`,
+  release id `499305572`) dengan 10 aset hasil build CI: ZIP Windows x64, DMG macOS universal, tar.gz + `.deb`
+  Linux, SBOM CycloneDX, `SHA256SUMS`, dan 4 file `.sha256` pendamping. Setelah run itu selesai, 4 executable
+  mentah (raw) + 4 sidecar `.sha256`-nya diunggah post-release via API ke release `499305572` (bukan hasil run
+  CI `52075781763`), sehingga total rilis menjadi 18 aset: 9 berkas utama + 8 `.sha256` + `SHA256SUMS`.
+- **Aset dan sha256** (ukuran dalam byte): ZIP Windows x64 `fulgens-0.3.0-alpha.6-windows-x64.zip`
+  (2.352.590 B, sha256 `b99bdd31935ad066df486a647757b53f3935ee267b4b451ef14665ee54070eec`), DMG macOS
+  universal `fulgens-0.3.0-alpha.6-macos-universal.dmg` (5.809.373 B, sha256
+  `a6dafd0f7073eac22df43b0b4bca4385450ae7bfbbb4af760f30e40417b2d439`), tar.gz Linux x64
+  `fulgens-0.3.0-alpha.6-linux-x64.tar.gz` (2.511.267 B, sha256
+  `191c17fd7a5b08aaa16b8ba1951ceefbc29c6a5f115512fdc90e1970c73c0b0d`), `.deb`
+  `fulgens_0.3.0-alpha.6_amd64.deb` (2.336.282 B, sha256
+  `378dc49b54380f90147cffb7f26b494960bfb106fb497db72112df76a6d7d82a`), SBOM
+  `fulgens-0.3.0-alpha.6-sbom.cdx.json` (278.323 B, sha256
+  `1d085965690f2cc05f88a350db8bd9d97eb9b785f201edab13e529805587b564`), dan `SHA256SUMS` (942 B, asset id
+  `951050757`, sha256 `080473fd43ce88ab7007b737b3413b8c13994e3e3c5317a6653d3b69cbef763b`). `SHA256SUMS`
+  mencakup 9 berkas utama (tanpa `SHA256SUMS` dan sidecar `.sha256`); versi lama (517 B, asset id `951020258`,
+  sha256 `37b1aafffb16cebaf8b2404be93112cc36430238ab5ba3774dc4bface38a97da`) dihapus/diganti.
+- **Executable mentah (raw)**: `fulgens-0.3.0-alpha.6-windows-x64.exe` (4.774.912 B, sha256
+  `619e49bad5a1cfd0e41bf4bb8ed0de73fcd8f3f4118062215108904e98efb028`; PE x64, sama dengan `fulgens.exe` di ZIP,
+  butuh `WebView2Loader.dll` di folder yang sama + WebView2 Runtime),
+  `fulgens-0.3.0-alpha.6-windows-x64-WebView2Loader.dll` (160.880 B, sha256
+  `86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5`; DLL pendamping raw exe),
+  `fulgens-0.3.0-alpha.6-linux-x64` (5.389.744 B, sha256
+  `02992f7292c06bff83092b25691fc8a5b75da7387907f305112001a32c026106`; ELF 64-bit x86-64, sama dengan binary di
+  `tar.gz`, butuh `chmod +x` + GTK 3/WebKitGTK 4.1), dan `fulgens-0.3.0-alpha.6-macos-universal` (9.460.016 B,
+  sha256 `1fd9dfebce9c039b683dab772d5795750c04870044d314c30d222dd922f57e83`; Mach-O fat universal hasil ekstrak
+  `Fulgens.app`, ad-hoc signed karena CI tanpa signing identity, butuh `chmod +x`; Gatekeeper bisa memblokir
+  karena karantina &mdash; DMG tetap jalur install normal). Unduhan raw ELF/Mach-O kehilangan bit executable
+  sehingga `chmod +x` wajib; masing-masing raw file punya sidecar `.sha256` (total 8 sidecar untuk 8 berkas
+  utama non-SBOM).
+- **Workflow rilis**: `.github/workflows/release.yml` diperbarui agar Release run berikutnya men-stage dan
+  mengunggah executable mentah (Windows exe + `WebView2Loader.dll`, Linux ELF, macOS Mach-O universal) beserta
+  sidecar `.sha256` secara otomatis; run `52075781763` untuk alpha.6 tetap menerbitkan 10 aset awal.
+- **Verifikasi ZIP Windows**: diunduh ulang dari rilis, sha256 cocok dengan file `.sha256` dan `SHA256SUMS`;
+  6 file flat (`fulgens.exe`, `WebView2Loader.dll`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`,
+  `CHANGELOG.md`). Release body di-PATCH dengan catatan rilis Indonesia (4.177 karakter).
+- **Winget & manifest statis**: manifest di `packaging/windows/winget/` dipatok ke `0.3.0-alpha.6`;
+  `InstallerSha256` diisi dari aset `fulgens-0.3.0-alpha.6-windows-x64.zip.sha256`
+  (`b99bdd31935ad066df486a647757b53f3935ee267b4b451ef14665ee54070eec`). `fulgens.iss`, `install.ps1`,
+  `Info.plist`, Flatpak manifest (tag `v0.3.0-alpha.6`), `AppxManifest.xml`, dan `packaging/README.md`
+  ikut di-pin ke alpha.6. Belum disubmit ke winget-pkgs.
+- Fakta rilis `v0.3.0-alpha.5` (CI run `52071603812`/`52071607496`, release run `52071607489`, release id
+  `499270632`, sha256 ZIP `59aab5f5…`) tetap historis untuk alpha.5 dan tidak berubah.
 
 ### Known gaps
 
-- Ini build lokal alpha.6: `cargo test --workspace`, `fmt`, `clippy -D warnings`, dan `node --check` bersih di host Windows, tetapi UI baru (selector koneksi, input limit kecepatan, tombol paste, baris speed/ETA/connections) belum dites visual di WebView sungguhan.
+- `cargo test --workspace`, `fmt`, `clippy -D warnings`, dan `node --check` bersih di host Windows, tetapi UI baru
+  (selector koneksi, input limit kecepatan, tombol paste, baris speed/ETA/connections) baru diverifikasi statis
+  dan unit test, belum dites visual di WebView sungguhan.
 - Limit kecepatan global disimpan saat blur/Enter (bukan tiap ketikan); nilai di atas `1_048_576` KB/s di-clamp.
 - ETA dihitung per tick dari `bytes_per_sec` snapshot, jadi bisa naik-turun antar tick.
 - Koneksi paralel per-download dibatasi `1..=16` (`MAX_CONNECTIONS`); default selector `8`, fallback ke `downloads.max_connections` kalau `connections` tidak dikirim.
-- Alpha.6 belum melalui CI/release dan belum terbit; belum ada artefak alpha.6, dan winget masih pinned ke `v0.3.0-alpha.5`.
-- Masih belum: tab groups/workspaces, screenshot, history SQLite FTS, auto-update bertanda tangan (Ed25519), signing/notarization, aplikasi Android/iOS, rilis winget resmi (manifest masih dipatok ke `v0.3.0-alpha.5` dan belum disubmit ke winget-pkgs); artefak macOS/Linux belum pernah dijalankan langsung di mesinnya.
-- Intersep jaringan masih Windows/WebView2 saja; injeksi cosmetic berjalan setelah load (`PageLoadEvent::Finished`); `$redirect`/`$removeparam` belum diterapkan; `DownloadEngine` belum punya API hapus task.
-- HTTPS-only belum menulis ulang klik link in-page (TabNav).
+- Artefak macOS/Linux dibangun CI dan hash-nya cocok, belum dijalankan di mesin macOS/Linux; belum ada
+  signing/notarization (build dev belum ditandatangani; SmartScreen/Gatekeeper tetap muncul).
+- 4 raw executable + 4 sidecar `.sha256` diunggah post-release via API ke release `499305572` (release run
+  `52075781763` menerbitkan 10 aset awal). Raw Windows butuh `fulgens-0.3.0-alpha.6-windows-x64-WebView2Loader.dll`
+  di folder yang sama + WebView2 Runtime; raw Linux butuh `chmod +x` + GTK 3/WebKitGTK 4.1; raw macOS butuh
+  `chmod +x` dan bisa diblokir Gatekeeper (ad-hoc signed, belum notarized; DMG tetap jalur install normal).
+  Raw Linux/macOS belum dijalankan langsung di mesinnya.
+- Masih belum: tab groups/workspaces, screenshot, history SQLite FTS, auto-update bertanda tangan (Ed25519),
+  signing/notarization, aplikasi Android/iOS, rilis winget resmi (manifest sudah dipatok ke `v0.3.0-alpha.6`
+  dan belum disubmit ke winget-pkgs); artefak macOS/Linux belum pernah dijalankan langsung di mesinnya.
+- Intersep jaringan masih Windows/WebView2 saja; injeksi cosmetic berjalan setelah load (`PageLoadEvent::Finished`);
+  `$redirect`/`$removeparam` belum diterapkan; `DownloadEngine` belum punya API hapus task (remove di UI masih UI-only).
+- HTTPS-only belum menulis ulang klik link in-page (TabNav); reader mode styling bisa terpengaruh CSP halaman (`style-src`).
 
 ## [0.3.0-alpha.5] - 2026-12-27
 
@@ -309,6 +399,7 @@ Rilis alpha pertama yang bisa dipakai: shell desktop, Shields runtime, TurboDL, 
 - Build Windows memakai toolchain GNU dan butuh `WebView2Loader.dll` di samping `fulgens.exe`.
 - Signing, notarization, auto-update, dan paket Android/iOS belum ada.
 
+[0.3.0-alpha.7]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.7
 [0.3.0-alpha.6]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.6
 [0.3.0-alpha.5]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.5
 [0.3.0-alpha.4]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.4

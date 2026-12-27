@@ -127,3 +127,10 @@ downloads-paste = Paste URL
 downloads-add-connections = Parallel connections
 settings-speed-limit = Download speed limit (KB/s, 0 = unlimited)
 settings-speed-limit-desc = Applies to every TurboDL download. 0 means no limit.
+
+shields-zap = Zap element
+shields-zap-hint = Click an ad or unwanted element on the page to hide it on this site.
+shields-refreshing = Refreshing lists…
+mods-title = Mods
+mods-hint = Rewritten Morphe/Xposed-style tweaks injected into matching websites. Native Android Xposed hooks are not available in the desktop WebView.
+mods-empty = No mods available.

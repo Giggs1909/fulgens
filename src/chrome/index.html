@@ -77,6 +77,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
           </svg>
+          <span class="shields-badge" id="shields-badge" hidden></span>
         </button>
         <button type="button" class="icon-button" id="downloads-button" aria-label="Downloads" title="Downloads" aria-controls="panel-downloads" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -180,7 +181,9 @@
         </div>
         <div class="btn-row">
           <button type="button" class="btn" id="shields-refresh" data-i18n="shields_refresh">Refresh lists</button>
+          <button type="button" class="btn" id="shields-zap" data-i18n="shields_zap">Zap element</button>
         </div>
+        <p class="hint" id="shields-zap-hint" data-i18n="shields_zap_hint">Click an ad or unwanted element on the page to hide it on this site.</p>
       </div>
     </div>
   </section>
@@ -312,6 +315,11 @@
           </span>
           <input class="text-input speed-limit-input" id="speed-limit-input" type="number" min="0" max="1048576" step="64" inputmode="numeric" value="0" aria-labelledby="settings-speed-limit-label" aria-describedby="settings-speed-limit-desc">
         </label>
+      </section>
+      <section class="card settings-section" aria-labelledby="settings-mods-title">
+        <h3 id="settings-mods-title" data-i18n="mods_title">Mods</h3>
+        <p class="hint" data-i18n="mods_hint">Rewritten Morphe/Xposed-style tweaks injected into matching websites. Native Android Xposed hooks are not available in the desktop WebView.</p>
+        <div class="mods-list" id="mods-list"></div>
       </section>
       <section class="card settings-section" aria-labelledby="settings-privacy-title">
         <h3 id="settings-privacy-title" data-i18n="settings_privacy">Privacy</h3>

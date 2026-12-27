@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
-# InstallerSha256 filled from the released fulgens-0.3.0-alpha.5-windows-x64.zip.sha256
+# InstallerSha256 filled from the released fulgens-0.3.0-alpha.7-windows-x64.zip.sha256
 # asset (lowercase hex digest).
 PackageIdentifier: Giggs1909.Fulgens
-PackageVersion: 0.3.0-alpha.5
+PackageVersion: 0.3.0-alpha.7
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -10,8 +10,8 @@ NestedInstallerFiles:
     PortableCommandAlias: fulgens
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/Giggs1909/fulgens/releases/download/v0.3.0-alpha.5/fulgens-0.3.0-alpha.5-windows-x64.zip
-    InstallerSha256: 59AAB5F515C110AAF14C64173A52284DB28BE1D903074332993A603DDF83DC96
+    InstallerUrl: https://github.com/Giggs1909/fulgens/releases/download/v0.3.0-alpha.7/fulgens-0.3.0-alpha.7-windows-x64.zip
+    InstallerSha256: B99BDD31935AD066DF486A647757B53F3935EE267B4B451EF14665EE54070EEC
     InstallerLocale: en-US
     Scope: user
     Commands:

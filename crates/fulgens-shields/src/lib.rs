@@ -18,7 +18,8 @@
 //! // Loads `<data>/shields/policy.json` and cached lists; no network I/O.
 //! let mut shields = ShieldsRuntime::new("/path/to/app-data");
 //!
-//! // Blocking conditional GET for every enabled list (EasyList + EasyPrivacy).
+//! // Blocking conditional GET for every enabled remote list (EasyList,
+//! // EasyPrivacy + uBlock Origin filters by default).
 //! // Call from a worker thread if the UI must stay responsive.
 //! for result in shields.refresh() {
 //!     println!("{}: {:?}", result.id, result.status);
@@ -49,8 +50,10 @@
 //! # }
 //! ```
 //!
-//! For custom list sets (for example uBlock or AdGuard lists) build the runtime
-//! with [`ShieldsRuntime::with_lists`] and [`ShieldList`] descriptors.
+//! For custom list sets (for example AdGuard lists) build the runtime with
+//! [`ShieldsRuntime::with_lists`] and [`ShieldList`] descriptors. Rules added by
+//! the element zapper live in the local `custom` list
+//! ([`ShieldsRuntime::append_custom_rule`]).
 
 mod runtime;
 
@@ -65,8 +68,9 @@ use thiserror::Error;
 use url::Url;
 
 pub use runtime::{
-    ADGUARD_BASE_URL, EASYLIST_URL, EASYPRIVACY_URL, ListCacheMeta, ListRefreshResult, ListStatus,
-    RefreshStatus, RuntimeStats, ShieldList, ShieldsRuntime, UBLOCK_FILTERS_URL,
+    ADGUARD_BASE_URL, CUSTOM_LIST_ID, CUSTOM_LIST_NAME, DEFAULT_REFRESH_AGE_SECS, EASYLIST_URL,
+    EASYPRIVACY_URL, ListCacheMeta, ListRefreshResult, ListStatus, RefreshStatus, RuntimeStats,
+    ShieldList, ShieldsRuntime, UBLOCK_FILTERS_URL,
 };
 
 /// Default shield level for hosts without an explicit policy entry.
@@ -91,6 +95,9 @@ pub enum ShieldsError {
     /// A list id contains characters that are not safe for a file name.
     #[error("invalid list id: {0:?}")]
     InvalidListId(String),
+    /// A custom filter rule is empty, multiline or too long.
+    #[error("invalid filter rule: {0:?}")]
+    InvalidRule(String),
 }
 
 /// Result of checking a network request against the filter lists and the

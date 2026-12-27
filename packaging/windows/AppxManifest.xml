@@ -8,7 +8,7 @@
       Square150x150Logo, Wide310x150Logo, Square310x310Logo, SmallTile, LargeTile, SplashScreen,
       StoreLogo) at the sizes the Store requires; they are not committed yet.
     - Package fulgens.exe, WebView2Loader.dll and docs alongside this manifest.
-  Version is 4 numeric parts: 0.3.0-alpha.5 -> 0.3.0.0 (MSIX does not allow prerelease suffixes).
+  Version is 4 numeric parts: 0.3.0-alpha.7 -> 0.3.0.0 (MSIX does not allow prerelease suffixes).
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"

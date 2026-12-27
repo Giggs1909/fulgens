@@ -84,6 +84,9 @@
   var shieldsUpdated = byId("shields-updated");
   var shieldsLevelDesc = byId("shields-level-desc");
   var shieldsRefreshButton = byId("shields-refresh");
+  var shieldsBadge = byId("shields-badge");
+  var shieldsZapButton = byId("shields-zap");
+  var modsList = byId("mods-list");
 
   var downloadAddForm = byId("download-add-form");
   var downloadUrlInput = byId("download-url");
@@ -161,6 +164,7 @@
     verticalTabs: false,
     splitView: false,
     libraryTab: "bookmarks",
+    mods: [],
     downloads: [],
     bookmarks: [],
     history: [],
@@ -928,7 +932,8 @@
       level: level,
       blocked: toCount(rawBlocked),
       lists: toCount(rawLists),
-      updated: rawUpdated
+      updated: rawUpdated,
+      refreshing: raw.refreshing === true || snapshot.shields_refreshing === true
     };
   }
 
@@ -951,9 +956,19 @@
     return t("shields_never", "Never");
   }
 
+  function renderShieldsBadge() {
+    if (!shieldsBadge) return;
+    var info = readShields();
+    var show = info.enabled && info.blocked !== null && info.blocked > 0;
+    shieldsBadge.hidden = !show;
+    shieldsBadge.textContent = show ? (info.blocked > 99 ? "99+" : String(info.blocked)) : "";
+    shieldsButton.title = show ? t("toolbar_shields", "Shields") + " (" + info.blocked + ")" : t("toolbar_shields", "Shields");
+  }
+
   function renderShields() {
     var info = readShields();
     var disabled = !info.enabled;
+    renderShieldsBadge();
     shieldsNoSite.hidden = !disabled;
     shieldsHost.textContent = info.host || "\u2014";
     shieldsHost.title = info.host || "";
@@ -968,7 +983,57 @@
       button.setAttribute("aria-pressed", active ? "true" : "false");
       button.classList.toggle("is-active", active);
     });
-    shieldsRefreshButton.disabled = disabled;
+    shieldsRefreshButton.disabled = disabled || info.refreshing;
+    shieldsRefreshButton.textContent = info.refreshing
+      ? t("shields_refreshing", "Refreshing lists...")
+      : t("shields_refresh", "Refresh lists");
+    if (shieldsZapButton) shieldsZapButton.disabled = disabled;
+  }
+
+  function normalizeMods(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(function (item) {
+      return item && typeof item === "object" && typeof item.id === "string" && item.id !== "";
+    }).map(function (item) {
+      return {
+        id: item.id,
+        name: typeof item.name === "string" && item.name !== "" ? item.name : item.id,
+        description: typeof item.description === "string" ? item.description : "",
+        enabled: item.enabled !== false
+      };
+    });
+  }
+
+  function buildModRow(mod) {
+    var row = el("label", "setting-row mod-row");
+    row.setAttribute("data-focus", "mod-" + mod.id);
+    var copy = el("span", "setting-copy");
+    copy.appendChild(el("span", "setting-label", mod.name));
+    if (mod.description) copy.appendChild(el("span", "setting-desc", mod.description));
+    row.appendChild(copy);
+    var input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "switch-input";
+    input.setAttribute("role", "switch");
+    input.setAttribute("data-mod-id", mod.id);
+    input.setAttribute("aria-label", mod.name);
+    input.checked = mod.enabled === true;
+    row.appendChild(input);
+    return row;
+  }
+
+  function renderMods() {
+    if (!modsList) return;
+    var mods = state.mods;
+    if (!mods.length) {
+      var emptySig = state.stringsRev + "\nempty";
+      if (modsList.__fulgensSig === emptySig) return;
+      modsList.__fulgensSig = emptySig;
+      while (modsList.firstChild) modsList.removeChild(modsList.firstChild);
+      modsList.appendChild(el("p", "hint", t("mods_empty", "No mods available.")));
+      return;
+    }
+    renderList(modsList, mods, buildModRow);
   }
 
   function renderList(container, items, build) {
@@ -1298,6 +1363,7 @@
     var text = typeof version === "string" || typeof version === "number" ? String(version).trim() : "";
     settingsVersion.textContent = text;
     settingsVersion.hidden = text === "";
+    renderMods();
   }
 
   function renderPanel(name) {
@@ -1383,6 +1449,12 @@
     if (refreshButton) {
       if (refreshButton.disabled) return;
       send({ cmd: "refresh_shields" });
+      return;
+    }
+    var zapButton = target.closest("#shields-zap");
+    if (zapButton) {
+      if (zapButton.disabled) return;
+      send({ cmd: "start_zapper" });
     }
   });
 
@@ -1514,6 +1586,20 @@
   splitViewToggle.addEventListener("change", function () {
     setSplitView(splitViewToggle.checked === true);
   });
+
+  if (modsList) {
+    modsList.addEventListener("change", function (event) {
+      var target = event.target;
+      if (!(target instanceof HTMLInputElement)) return;
+      var id = target.getAttribute("data-mod-id");
+      if (!id) return;
+      var enabled = target.checked === true;
+      state.mods.forEach(function (item) {
+        if (item.id === id) item.enabled = enabled;
+      });
+      send({ cmd: "set_mod_enabled", id: id, enabled: enabled });
+    });
+  }
 
   panelSections.settings.addEventListener("click", function (event) {
     var target = event.target instanceof Element ? event.target : null;
@@ -1982,6 +2068,7 @@
     state.bookmarks = normalizeLinks(snapshot.bookmarks);
     state.history = normalizeLinks(snapshot.history);
     state.closed = normalizeLinks(snapshot.closed);
+    state.mods = normalizeMods(snapshot.mods);
     mergeStrings(snapshot.strings);
     applyStrings();
     applyTheme(snapshot.theme);
@@ -2017,6 +2104,7 @@
     }
 
     reconcilePanel();
+    renderShieldsBadge();
 
     if (state.focusOmniboxOnUpdate) {
       focusOmnibox();

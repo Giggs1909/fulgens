@@ -3,7 +3,7 @@
 Everything needed to build, package and release Fulgens desktop builds. Versions in
 the build scripts are read from `Cargo.toml`; static manifests in this folder
 (winget, Inno Setup, MSIX, Info.plist, Flatpak) carry the release version
-(`0.3.0-alpha.5`; MSIX `Identity` stays numeric `0.3.0.0` and `CFBundleVersion` stays
+(`0.3.0-alpha.7`; MSIX `Identity` stays numeric `0.3.0.0` and `CFBundleVersion` stays
 `0.3.0`) and must be bumped together with `Cargo.toml`.
 
 ## Layout
@@ -11,7 +11,7 @@ the build scripts are read from `Cargo.toml`; static manifests in this folder
 | Path | Purpose |
 | --- | --- |
 | `.github/workflows/ci.yml` | Push/PR CI on Ubuntu, Windows and macOS: `cargo fmt --check`, `clippy -D warnings`, `test`, release build. |
-| `.github/workflows/release.yml` | Tag `v*` / manual dispatch: builds Windows zip, macOS universal DMG, Linux tar.gz + deb, best-effort CycloneDX SBOM, `SHA256SUMS`, GitHub Release (published as a normal release, `prerelease=false`; alpha/beta label stays in tag and title). |
+| `.github/workflows/release.yml` | Tag `v*` / manual dispatch: builds Windows zip, macOS universal DMG, Linux tar.gz + deb, raw OS executables (Windows exe + `WebView2Loader.dll`, Linux ELF, macOS Mach-O universal) with `.sha256` sidecars, best-effort CycloneDX SBOM, `SHA256SUMS`, GitHub Release (published as a normal release, `prerelease=false`; alpha/beta label stays in tag and title). |
 | `packaging/windows/package.py` | Stages Windows release folder, writes flat forward-slash zip and `.sha256`. Finds `WebView2Loader.dll` in the cargo registry or via `--dll` / `WEBVIEW2_LOADER_DLL`. |
 | `packaging/windows/install.ps1` | Per-user installer (no admin): copies files to `%LOCALAPPDATA%\Programs\Fulgens`, Start Menu + optional Desktop shortcut, HKCU uninstall entry. |
 | `packaging/windows/uninstall.ps1` | Removes shortcuts, HKCU uninstall entry and install dir; keeps `%APPDATA%\Fulgens` unless `-RemoveData`. |
@@ -33,9 +33,12 @@ the build scripts are read from `Cargo.toml`; static manifests in this folder
 | Platform | Artifact | Notes |
 | --- | --- | --- |
 | Windows x64 | `fulgens-<version>-windows-x64.zip` + `.zip.sha256` | Flat zip, files at root: `fulgens.exe`, `WebView2Loader.dll`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md`. |
+| Windows x64 (raw) | `fulgens-<version>-windows-x64.exe` + `.sha256`, `fulgens-<version>-windows-x64-WebView2Loader.dll` + `.sha256` | Raw `fulgens.exe` + companion DLL; keep both in the same folder, needs WebView2 Runtime. |
 | macOS | `fulgens-<version>-macos-universal.dmg` + `.dmg.sha256` | Universal (`x86_64` + `aarch64`) `Fulgens.app` built in CI. |
+| macOS (raw) | `fulgens-<version>-macos-universal` + `.sha256` | Universal Mach-O extracted from ad-hoc-signed `Fulgens.app`; needs `chmod +x`, Gatekeeper quarantine may block (use DMG or allow). |
 | Linux x64 | `fulgens-<version>-linux-x64.tar.gz` + `.sha256`, `fulgens_<version>_amd64.deb` + `.sha256` | Tarball root folder `fulgens-<version>-linux-x64/`. |
-| All | `SHA256SUMS`, `fulgens-<version>-sbom.cdx.json` | SBOM is best-effort (skipped if `cargo-cyclonedx` fails). |
+| Linux x64 (raw) | `fulgens-<version>-linux-x64` + `.sha256` | Raw ELF; needs `chmod +x` + GTK 3 / WebKitGTK 4.1; tar.gz/deb remain the full bundle. |
+| All | `SHA256SUMS`, `fulgens-<version>-sbom.cdx.json` | SBOM is best-effort (skipped if `cargo-cyclonedx` fails). `SHA256SUMS` lists the 9 main payload files, excluding itself and `.sha256` sidecars. |
 
 ### WebView2Loader.dll (Windows)
 
@@ -76,7 +79,7 @@ Only runs in GitHub Actions (not executable on this host):
 
 ## Placeholders and manual steps
 
-- **winget**: the three manifests in `packaging/windows/winget/` are pinned to `0.3.0-alpha.5` with `InstallerSha256` from the released `fulgens-0.3.0-alpha.5-windows-x64.zip.sha256` asset (`59aab5f5…`); not yet submitted to winget-pkgs. Before each submission, bump the three manifests and refresh the hash from the new `.sha256` asset.
+- **winget**: the three manifests in `packaging/windows/winget/` are pinned to `0.3.0-alpha.7` with `InstallerSha256` from the released `fulgens-0.3.0-alpha.7-windows-x64.zip.sha256` asset (refreshed after the alpha.7 release); not yet submitted to winget-pkgs. Before each submission, bump the three manifests and refresh the hash from the new `.sha256` asset.
 - **MSIX**: replace `Publisher="CN=Giggs1909"` with the Partner Center publisher CN and generate `Assets\*.png` scale logos from `assets/fulgens-512.png`.
 - **Inno Setup**: compile with ISCC 6 locally/elsewhere after staging `dist\`; not compiled in CI.
 - **Flatpak**: generate `packaging/linux/flatpak/cargo-sources.json` from `Cargo.lock` (e.g. `flatpak-cargo-generator.py`) before `flatpak-builder`; template not yet built anywhere.
@@ -85,7 +88,7 @@ Only runs in GitHub Actions (not executable on this host):
 
 ## Current status
 
-- Windows: portable zip + `install.ps1` path verified locally; CI publishes the zip.
+- Windows: portable zip + `install.ps1` path verified locally; CI publishes the zip. The release workflow now also stages and uploads the raw OS executables + `.sha256` sidecars automatically: `v0.3.0-alpha.6` ended with 18 assets (9 main files + 8 `.sha256` + `SHA256SUMS`, raw files added post-release via API); `v0.3.0-alpha.7` is expected to publish the same 18-asset set directly from CI.
 - macOS / Linux: bundle scripts and CI jobs written from the tao/wry documented requirements (Linux build deps: `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`), not executed on the Windows dev host.
 - Mobile (Android/iOS): native shells are not in this repository yet, so no mobile packages or CI jobs exist.
 - Deb `Depends` is kept minimal (`libwebkit2gtk-4.1-0, libgtk-3-0`); check distro-specific package names (e.g. `t64` transitions) before publishing to a repository.

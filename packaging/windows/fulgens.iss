@@ -1,7 +1,7 @@
 ; Inno Setup 6 script for Fulgens (per-user install, no admin required).
 ; Build (not done in this repo's CI because ISCC is not installed there):
 ;   1. cargo build --release
-;   2. python packaging\windows\package.py --version 0.3.0-alpha.5
+;   2. python packaging\windows\package.py --version 0.3.0-alpha.7
 ;      (stages the 6 release files into <repo>\dist\fulgens-<version>-windows-x64\)
 ;   3. iscc packaging\windows\fulgens.iss
 ; Output: dist\fulgens-<version>-windows-x64-setup.exe
@@ -12,7 +12,7 @@
 ; MicrosoftEdgeWebview2Setup.exe and run it from [Run] with a check before launch.
 
 #define MyAppName "Fulgens"
-#define MyAppVersion "0.3.0-alpha.5"
+#define MyAppVersion "0.3.0-alpha.7"
 #define MyAppPublisher "Giggs1909"
 #define MyAppURL "https://github.com/Giggs1909/fulgens"
 #define MyAppExeName "fulgens.exe"
