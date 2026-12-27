@@ -45,10 +45,10 @@ jobs:
           else
             tag="v${version}"
           fi
-          case "$version" in
-            *-alpha*|*-beta*|*-rc*) prerelease=true ;;
-            *) prerelease=false ;;
-          esac
+          # Alpha/beta stays in the tag and title, but the GitHub Release itself is
+          # published as a normal release so it shows up on the repo sidebar and /releases
+          # (GitHub hides prerelease-only releases from the sidebar).
+          prerelease=false
           {
             echo "version=$version"
             echo "tag=$tag"
