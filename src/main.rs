@@ -12,16 +12,16 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fulgens_core::config::Config;
 use fulgens_core::i18n::{I18n, Locale};
 use fulgens_core::paths;
 use fulgens_core::theme::{ThemeName, ThemeTokens};
 use fulgens_download::{DownloadEngine, DownloadRequest, DownloadSnapshot, DownloadStatus};
-use fulgens_shields::{ShieldLevel, ShieldsRuntime};
+use fulgens_shields::{CosmeticResult, ShieldLevel, ShieldsRuntime};
 use serde::{Deserialize, Serialize};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -32,6 +32,9 @@ use wry::dpi::{LogicalPosition, LogicalSize as WryLogicalSize};
 use wry::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderValue};
 use wry::http::{Request, Response, StatusCode};
 use wry::{NewWindowResponse, PageLoadEvent, Rect, WebView, WebViewBuilder};
+
+#[cfg(target_os = "windows")]
+mod intercept;
 
 const APP_NAME: &str = "Fulgens";
 const CHROME_URL: &str = "fulgens://localhost/index.html";
@@ -888,6 +891,31 @@ fn apply_library_title(
     changed
 }
 
+/// Builds the script that injects cosmetic-filter CSS and scriptlets into a
+/// page. Returns `None` when there is nothing to inject.
+fn cosmetic_script(resources: &CosmeticResult) -> Option<String> {
+    let css = fulgens_shields::cosmetic_css(resources);
+    let scriptlet = resources.injected_script.trim();
+    if css.is_empty() && scriptlet.is_empty() {
+        return None;
+    }
+    let mut script = String::new();
+    if !css.is_empty() {
+        let css_json = serde_json::to_string(&css).ok()?;
+        script.push_str(
+            "(function(){var s=document.getElementById('__fulgens_cosmetic');if(!s){s=document.createElement('style');s.id='__fulgens_cosmetic';(document.head||document.documentElement).appendChild(s);}s.textContent=",
+        );
+        script.push_str(&css_json);
+        script.push_str(";})();");
+    }
+    if !scriptlet.is_empty() {
+        script.push_str("try{");
+        script.push_str(scriptlet);
+        script.push_str("}catch(e){}");
+    }
+    Some(script)
+}
+
 // ---------------------------------------------------------------------------
 // Events, tabs, and the app state
 // ---------------------------------------------------------------------------
@@ -911,6 +939,8 @@ enum UserEvent {
     DownloadsTick,
     /// Sent by the shields refresh worker with the rebuilt runtime.
     ShieldsRefreshed(Box<ShieldsRuntime>),
+    /// Sent by the WebView2 request guard when a request is blocked.
+    ShieldsBlocked,
 }
 
 #[derive(Debug, Deserialize)]
@@ -992,8 +1022,10 @@ struct App {
     bookmarks: Vec<LinkEntry>,
     history: Vec<LinkEntry>,
     panel: Panel,
-    shields: ShieldsRuntime,
+    shields: Arc<Mutex<ShieldsRuntime>>,
     refreshing_shields: bool,
+    /// Throttles snapshot pushes triggered by blocked requests.
+    last_shields_notice: Instant,
     data_dir: PathBuf,
     downloads: DownloadEngine,
     downloads_dir: PathBuf,
@@ -1046,6 +1078,7 @@ fn build_chrome(
         .build_as_child(window)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_tab(
     window: &Window,
     id: u64,
@@ -1054,11 +1087,15 @@ fn build_tab(
     visible: bool,
     proxy: EventLoopProxy<UserEvent>,
     server: Arc<Mutex<ServeState>>,
+    shields: Arc<Mutex<ShieldsRuntime>>,
 ) -> Result<WebView, wry::Error> {
+    let page_url = Arc::new(Mutex::new(url.to_owned()));
+    let nav_page_url = Arc::clone(&page_url);
     let nav_proxy = proxy.clone();
+    let block_proxy = proxy.clone();
     let title_proxy = proxy.clone();
     let load_proxy = proxy;
-    WebViewBuilder::new()
+    let webview = WebViewBuilder::new()
         .with_url(to_wry_url(url))
         .with_bounds(bounds)
         .with_visible(visible)
@@ -1066,10 +1103,13 @@ fn build_tab(
             serve_request(&server, &request)
         })
         .with_navigation_handler(move |raw| {
-            let _ = nav_proxy.send_event(UserEvent::TabNav {
-                id,
-                url: from_wry_url(&raw),
-            });
+            let url = from_wry_url(&raw);
+            if !url.is_empty()
+                && let Ok(mut current) = nav_page_url.lock()
+            {
+                *current = url.clone();
+            }
+            let _ = nav_proxy.send_event(UserEvent::TabNav { id, url });
             true
         })
         .with_document_title_changed_handler(move |title| {
@@ -1083,7 +1123,14 @@ fn build_tab(
             });
         })
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-        .build_as_child(window)
+        .build_as_child(window)?;
+    #[cfg(target_os = "windows")]
+    intercept::install_request_guard(&webview, shields, page_url, move || {
+        let _ = block_proxy.send_event(UserEvent::ShieldsBlocked);
+    });
+    #[cfg(not(target_os = "windows"))]
+    let _ = (&page_url, &shields, &block_proxy);
+    Ok(webview)
 }
 
 impl App {
@@ -1103,8 +1150,7 @@ impl App {
         let library = load_library_file(&library_path);
         let downloads_dir = data_dir.join("downloads");
         let downloads = DownloadEngine::new(data_dir.join("turbo-dl"));
-        let shields = ShieldsRuntime::new(data_dir.clone());
-        let needs_refresh = shields.stats().lists_cached == 0;
+        let shields = Arc::new(Mutex::new(ShieldsRuntime::new(data_dir.clone())));
         let tick_active = Arc::new(AtomicBool::new(false));
         {
             let proxy = proxy.clone();
@@ -1138,6 +1184,7 @@ impl App {
             panel: Panel::None,
             shields,
             refreshing_shields: false,
+            last_shields_notice: Instant::now(),
             data_dir,
             downloads,
             downloads_dir,
@@ -1146,6 +1193,7 @@ impl App {
             server,
             proxy,
         };
+        let needs_refresh = app.shields_lock().stats().lists_cached == 0;
         app.relayout();
         let (urls, active_index) = load_session(&app.session_path);
         app.restore_tabs(&urls, active_index)?;
@@ -1183,6 +1231,12 @@ impl App {
 
     fn tab_mut(&mut self, id: u64) -> Option<&mut Tab> {
         self.tabs.iter_mut().find(|tab| tab.id == id)
+    }
+
+    fn shields_lock(&self) -> MutexGuard<'_, ShieldsRuntime> {
+        self.shields
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn relayout(&self) {
@@ -1253,6 +1307,7 @@ impl App {
             visible,
             self.proxy.clone(),
             Arc::clone(&self.server),
+            Arc::clone(&self.shields),
         )?;
         self.next_id += 1;
         self.tabs.push(Tab {
@@ -1457,11 +1512,12 @@ impl App {
             .active_tab()
             .and_then(|tab| web_host(&tab.url))
             .unwrap_or_default();
-        let stats = self.shields.stats();
+        let shields = self.shields_lock();
+        let stats = shields.stats();
         let level = if host.is_empty() {
             ShieldLevel::Standard
         } else {
-            self.shields.site_level(&host)
+            shields.site_level(&host)
         };
         ShieldsView {
             host,
@@ -1477,10 +1533,39 @@ impl App {
         if host.is_empty() {
             return;
         }
-        match self.shields.set_site_level(&host, level) {
+        let result = self.shields_lock().set_site_level(&host, level);
+        match result {
             Ok(()) => self.push_snapshot(),
             Err(err) => eprintln!("fulgens: failed to set shield level for {host}: {err}"),
         }
+    }
+
+    fn inject_cosmetic_filters(&self, id: u64, url: &str) {
+        if !is_web_url(url) {
+            return;
+        }
+        let resources = self.shields_lock().cosmetic_resources(url);
+        let Some(script) = cosmetic_script(&resources) else {
+            return;
+        };
+        let Some(tab) = self.tabs.iter().find(|tab| tab.id == id) else {
+            return;
+        };
+        if let Err(err) = tab.webview.evaluate_script(&script) {
+            eprintln!("fulgens: failed to inject cosmetic filters into tab {id}: {err}");
+        }
+    }
+
+    fn on_shields_blocked(&mut self) {
+        if self.panel != Panel::Shields {
+            return;
+        }
+        let now = Instant::now();
+        if now.saturating_duration_since(self.last_shields_notice) < Duration::from_millis(250) {
+            return;
+        }
+        self.last_shields_notice = now;
+        self.push_snapshot();
     }
 
     fn refresh_shields(&mut self) {
@@ -1757,12 +1842,15 @@ impl App {
                 }
             }
             UserEvent::TabLoad { id, event, url } => {
+                let finished = matches!(event, PageLoadEvent::Finished);
+                let mut target_url = String::new();
                 let updated = match self.tab_mut(id) {
                     Some(tab) => {
                         if !url.is_empty() {
                             tab.url = url.clone();
                         }
-                        tab.loading = matches!(event, PageLoadEvent::Started);
+                        tab.loading = !finished;
+                        target_url = tab.url.clone();
                         true
                     }
                     None => false,
@@ -1770,6 +1858,9 @@ impl App {
                 if updated {
                     if !url.is_empty() {
                         self.record_history(&url, "");
+                    }
+                    if finished {
+                        self.inject_cosmetic_filters(id, &target_url);
                     }
                     self.push_snapshot();
                 }
@@ -1779,14 +1870,18 @@ impl App {
                 self.push_snapshot();
             }
             UserEvent::ShieldsRefreshed(worker) => {
-                self.shields = *worker;
-                // Site levels may have changed while the worker was fetching.
-                if let Err(err) = self.shields.reload_policy() {
-                    eprintln!("fulgens: failed to reload the shield policy: {err}");
+                {
+                    let mut runtime = self.shields_lock();
+                    *runtime = *worker;
+                    // Site levels may have changed while the worker was fetching.
+                    if let Err(err) = runtime.reload_policy() {
+                        eprintln!("fulgens: failed to reload the shield policy: {err}");
+                    }
                 }
                 self.refreshing_shields = false;
                 self.push_snapshot();
             }
+            UserEvent::ShieldsBlocked => self.on_shields_blocked(),
         }
     }
 
@@ -2463,5 +2558,55 @@ mod tests {
         assert_eq!(web_host("about:blank"), None);
         assert_eq!(web_host("file:///tmp/x"), None);
         assert_eq!(web_host("not a url"), None);
+    }
+
+    #[test]
+    fn cosmetic_script_is_none_when_nothing_is_injected() {
+        assert_eq!(cosmetic_script(&CosmeticResult::default()), None);
+        let blank = CosmeticResult {
+            hide_selectors: vec!["  ".to_owned()],
+            injected_script: " \n ".to_owned(),
+            generichide: false,
+        };
+        assert_eq!(cosmetic_script(&blank), None);
+    }
+
+    #[test]
+    fn cosmetic_script_injects_hide_selectors_as_a_style_tag() {
+        let result = CosmeticResult {
+            hide_selectors: vec![".ad-banner".to_owned()],
+            injected_script: String::new(),
+            generichide: false,
+        };
+        let script = cosmetic_script(&result).expect("cosmetic script");
+        assert!(script.contains("__fulgens_cosmetic"));
+        assert!(script.contains("createElement('style')"));
+        let css_json = serde_json::to_string(&fulgens_shields::cosmetic_css(&result)).unwrap();
+        assert!(script.contains(&css_json));
+    }
+
+    #[test]
+    fn cosmetic_script_wraps_scriptlets_in_try_catch() {
+        let result = CosmeticResult {
+            hide_selectors: Vec::new(),
+            injected_script: "console.log('fulgens')".to_owned(),
+            generichide: false,
+        };
+        let script = cosmetic_script(&result).expect("cosmetic script");
+        assert_eq!(script, "try{console.log('fulgens')}catch(e){}");
+    }
+
+    #[test]
+    fn cosmetic_script_combines_hide_selectors_and_scriptlets() {
+        let result = CosmeticResult {
+            hide_selectors: vec![".ad-banner".to_owned()],
+            injected_script: "console.log('fulgens')".to_owned(),
+            generichide: false,
+        };
+        let script = cosmetic_script(&result).expect("cosmetic script");
+        assert!(script.contains("createElement('style')"));
+        let css_json = serde_json::to_string(&fulgens_shields::cosmetic_css(&result)).unwrap();
+        assert!(script.contains(&css_json));
+        assert!(script.contains("try{console.log('fulgens')}catch(e){}"));
     }
 }

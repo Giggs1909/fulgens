@@ -5,17 +5,17 @@
   Shields di semua OS &middot; TurboDL &middot; UI magnetik yang tenang &middot; 5 OS.</p>
 </div>
 
-> **Status: alpha (`v0.3.0-alpha.1`).** Fulgens dibangun **dari nol** sebagai proyek Rust baru di repo
+> **Status: alpha (`v0.3.0-alpha.2`).** Fulgens dibangun **dari nol** sebagai proyek Rust baru di repo
 > `Giggs1909/fulgens` &mdash; tidak ada basis kode lama yang di-fork atau diimpor. Shell desktop, Shields
-> runtime, TurboDL download engine, dan panel chrome sudah jalan; lihat [Status](#status-v030-alpha1).
+> runtime, TurboDL download engine, dan panel chrome sudah jalan; lihat [Status](#status-v030-alpha2).
 
-## Status v0.3.0-alpha.1
+## Status v0.3.0-alpha.2
 
 | Area | Kondisi |
 | --- | --- |
 | **Shell desktop** (`tao` + `wry`) | Jalan: 1 window, chrome WebView + 1 child WebView per tab, restore sesi (`session.json`), omnibox (URL / pencarian DuckDuckGo), tab baru/tutup/pindah, back/forward/reload, tema Dark/Light/AMOLED tersimpan di config |
 | **Chrome UI** | Toolbar + 4 panel: **Shields**, **Downloads**, **Library** (bookmarks + history di `library.json`), **Settings** (tema, zoom 50&ndash;300%, print, DevTools, tidurkan tab, tutup tab, hapus data penjelajahan) |
-| **Shields runtime** (`fulgens-shields`) | EasyList + EasyPrivacy dari cache/refresh HTTP di background, policy per-situs Off/Relaxed/Standard/Strict (`shields/policy.json`), statistik blocked/lists/updated di panel. **Belum**: intersep request jaringan di WebView (WebView2 `WebResourceRequested` / WKWebView rule list) dan injeksi cosmetic &mdash; panel baru menampilkan runtime + level; keputusan `check_request`/`cosmetic_css` sudah ada di crate |
+| **Shields runtime** (`fulgens-shields`) | EasyList + EasyPrivacy dari cache/refresh HTTP di background, policy per-situs Off/Relaxed/Standard/Strict (`shields/policy.json`), statistik blocked/lists/updated di panel. **Intersep jaringan (Windows/WebView2)**: tiap tab pasang handler `WebResourceRequested` (semua resource context) &mdash; request `http(s)` dicek lewat `ShieldsRuntime::check_request` dengan level efektif per-situs, yang diblokir dijawab `403 Forbidden` kosong, URL internal `fulgens://` dilewati; counter blocked naik dan panel Shields refresh live selama terbuka (throttle ~250 ms). **Cosmetic (semua platform)**: saat `PageLoadEvent::Finished`, halaman `http(s)` disuntik `<style id="__fulgens_cosmetic">` (satu rule `selector { display: none !important; }` per hide selector) + scriptlet dalam `try/catch`. **Belum**: intersep jaringan di WKWebView (macOS/iOS) dan WebKitGTK (Linux) &mdash; baru Windows; cosmetic masih setelah load (belum before-paint); `$redirect`/`$removeparam` belum diterapkan &mdash; baru blocking |
 | **TurboDL** (`fulgens-download`) | `DownloadEngine` multi-koneksi + Range + resume + retry + journal di `<data>/turbo-dl`, target `<data>/downloads`; panel Downloads: tambah URL http(s), pause/resume/cancel, remove (UI-only, engine belum punya API hapus), buka folder, progres via ticker 600 ms |
 | **i18n** | Fluent 81 key, locale `en` + `id`, di-serve lewat `fulgens://localhost/i18n.json` dan snapshot chrome |
 | **Distribusi** | Build GNU Windows (`x86_64-pc-windows-gnu`) butuh `WebView2Loader.dll` di samping `fulgens.exe` (disertakan di ZIP release). Signing/notarization dan paket mobile belum ada |
@@ -38,7 +38,7 @@ bukan binatang terbesar di hutan, tapi yang paling efisien.
 
 | Pilar | Isi |
 | --- | --- |
-| **Shields** | `adblock-rust` (Brave, Mozilla Public License 2.0) + EasyList/EasyPrivacy/uBO-compatible + filter list updater + blocking **network-level di semua platform** |
+| **Shields** | `adblock-rust` (Brave, Mozilla Public License 2.0) + EasyList/EasyPrivacy/uBO-compatible + filter list updater + blocking **network-level** (jalan di Windows/WebView2; WKWebView/WebKitGTK menyusul) + cosmetic filter di semua platform |
 | **TurboDL** | Download engine Rust: HTTP Range multi-koneksi, resume, queue, speed limit, checksum, media sniffing; desain clean-room dari IDM/FDM/Motrix/Gopeed tanpa menyalin kode proprietary/copyleft |
 | **Feather** | Shell ~10&ndash;15 MB (runtime webview ikut OS), sleeping tabs, memory saver, cold start &lt; 300 ms |
 | **Magnetic UI** | Animasi fisika (spring), snapping, hover magnetik halus, command palette; GPU-composited; anti-AI-slop, aksesibel WCAG 2.2 AA |

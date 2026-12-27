@@ -758,7 +758,7 @@ dependencies = [
 
 [[package]]
 name = "fulgens"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 dependencies = [
  "fulgens-core",
  "fulgens-download",
@@ -768,12 +768,14 @@ dependencies = [
  "serde_json",
  "tao",
  "url",
+ "webview2-com",
+ "windows",
  "wry",
 ]
 
 [[package]]
 name = "fulgens-core"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 dependencies = [
  "fluent",
  "fluent-bundle",
@@ -785,7 +787,7 @@ dependencies = [
 
 [[package]]
 name = "fulgens-download"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 dependencies = [
  "sanitize-filename",
  "serde",
@@ -798,7 +800,7 @@ dependencies = [
 
 [[package]]
 name = "fulgens-shields"
-version = "0.3.0-alpha.1"
+version = "0.3.0-alpha.2"
 dependencies = [
  "adblock",
  "serde",
