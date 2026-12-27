@@ -117,12 +117,16 @@ impl Default for Downloads {
     }
 }
 
-/// Sleeping tabs / memory saver settings.
+/// Tab layout and sleeping tabs settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Tabs {
     pub sleeping_enabled: bool,
     pub sleeping_minutes: u32,
+    /// Render the chrome as a left sidebar instead of a top bar.
+    pub vertical_tabs: bool,
+    /// Show the active tab alongside its next tab in the content area.
+    pub split_view: bool,
 }
 
 impl Default for Tabs {
@@ -130,6 +134,8 @@ impl Default for Tabs {
         Self {
             sleeping_enabled: true,
             sleeping_minutes: 30,
+            vertical_tabs: false,
+            split_view: false,
         }
     }
 }
@@ -332,6 +338,8 @@ mod tests {
         assert!(config.downloads.directory.is_none());
         assert!(config.tabs.sleeping_enabled);
         assert_eq!(config.tabs.sleeping_minutes, 30);
+        assert!(!config.tabs.vertical_tabs);
+        assert!(!config.tabs.split_view);
         assert!(config.shields.enabled_by_default);
         assert!(config.validate().is_ok());
     }
@@ -349,6 +357,8 @@ mod tests {
         config.downloads.max_connections = 16;
         config.downloads.directory = Some(dir.join("downloads"));
         config.tabs.sleeping_minutes = 45;
+        config.tabs.vertical_tabs = true;
+        config.tabs.split_view = true;
         config.shields.enabled_by_default = false;
 
         config.save(&path).expect("save config");
@@ -396,7 +406,31 @@ mod tests {
         assert!(config.downloads.directory.is_none());
         assert_eq!(config.locale.language, "en");
         assert_eq!(config.tabs.sleeping_minutes, 30);
+        assert!(!config.tabs.vertical_tabs);
+        assert!(!config.tabs.split_view);
         assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn layout_flags_default_off_for_older_configs() {
+        let json =
+            r#"{"schema_version":1,"tabs":{"sleeping_enabled":false,"sleeping_minutes":10}}"#;
+        let config: Config = serde_json::from_str(json).expect("parse older tabs config");
+        assert!(!config.tabs.sleeping_enabled);
+        assert_eq!(config.tabs.sleeping_minutes, 10);
+        assert!(!config.tabs.vertical_tabs);
+        assert!(!config.tabs.split_view);
+
+        let mut config = config;
+        config.tabs.vertical_tabs = true;
+        config.tabs.split_view = true;
+        let encoded = serde_json::to_string(&config).expect("serialize config");
+        assert!(encoded.contains(r#""vertical_tabs":true"#));
+        assert!(encoded.contains(r#""split_view":true"#));
+        assert_eq!(
+            serde_json::from_str::<Config>(&encoded).expect("reparse config"),
+            config
+        );
     }
 
     #[test]

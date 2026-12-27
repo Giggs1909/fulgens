@@ -43,6 +43,10 @@ const SEARCH_ENDPOINT: &str = "https://duckduckgo.com/";
 
 /// Logical height of the chrome WebView: 40px tab strip + 41px toolbar.
 const CHROME_HEIGHT: f64 = 81.0;
+/// Logical width of the chrome WebView when vertical tabs are enabled.
+const VERTICAL_CHROME_WIDTH: f64 = 240.0;
+/// Gap between the active and companion panes in split view.
+const SPLIT_GAP: f64 = 1.0;
 const INITIAL_WIDTH: f64 = 1280.0;
 const INITIAL_HEIGHT: f64 = 800.0;
 const MIN_WIDTH: f64 = 480.0;
@@ -72,7 +76,7 @@ const LOGO_PNG: &[u8] = include_bytes!("../assets/fulgens-128.png");
 
 /// Every Fluent key shipped in `locales/*/main.txt`. The chrome snapshot
 /// exposes the same keys with `-` replaced by `_`.
-const I18N_KEYS: [&str; 117] = [
+const I18N_KEYS: [&str; 123] = [
     "app-name",
     "tab-new",
     "tab-close",
@@ -190,6 +194,12 @@ const I18N_KEYS: [&str; 117] = [
     "settings-https-only-desc",
     "reader-mode",
     "palette-action-reader",
+    "settings-vertical-tabs",
+    "settings-vertical-tabs-desc",
+    "settings-split-view",
+    "settings-split-view-desc",
+    "palette-action-vertical-tabs",
+    "palette-action-split-view",
 ];
 
 fn main() {
@@ -1077,6 +1087,12 @@ enum ChromeCommand {
     SetHttpsOnly {
         enabled: bool,
     },
+    SetVerticalTabs {
+        enabled: bool,
+    },
+    SetSplitView {
+        enabled: bool,
+    },
     ReaderMode,
     Zoom {
         action: String,
@@ -1132,6 +1148,8 @@ struct Snapshot<'a> {
     active_id: Option<u64>,
     theme: ThemeName,
     https_only: bool,
+    vertical_tabs: bool,
+    split_view: bool,
     strings: &'a Strings,
     panel: Panel,
     shields: ShieldsView,
@@ -1178,31 +1196,67 @@ fn window_logical_size(window: &Window) -> Option<(f64, f64)> {
     (size.width > 0.0 && size.height > 0.0).then_some((size.width, size.height))
 }
 
-fn chrome_rect(width: f64) -> Rect {
+fn rect_at(x: f64, y: f64, width: f64, height: f64) -> Rect {
     Rect {
-        position: LogicalPosition::new(0.0, 0.0).into(),
-        size: WryLogicalSize::new(width, CHROME_HEIGHT).into(),
+        position: LogicalPosition::new(x, y).into(),
+        size: WryLogicalSize::new(width, height).into(),
     }
 }
 
-fn content_rect(width: f64, height: f64) -> Rect {
-    Rect {
-        position: LogicalPosition::new(0.0, CHROME_HEIGHT).into(),
-        size: WryLogicalSize::new(width, (height - CHROME_HEIGHT).max(0.0)).into(),
+/// Chrome WebView and page content rects for a window of `width` x `height`.
+/// Vertical tabs put the chrome in a full-height left sidebar; otherwise it is a
+/// top bar above the content.
+fn layout_rects(width: f64, height: f64, vertical_tabs: bool) -> (Rect, Rect) {
+    if vertical_tabs {
+        let sidebar = VERTICAL_CHROME_WIDTH.min(width * 0.5).max(0.0);
+        (
+            rect_at(0.0, 0.0, sidebar, height),
+            rect_at(sidebar, 0.0, (width - sidebar).max(0.0), height),
+        )
+    } else {
+        (
+            rect_at(0.0, 0.0, width, CHROME_HEIGHT),
+            rect_at(0.0, CHROME_HEIGHT, width, (height - CHROME_HEIGHT).max(0.0)),
+        )
     }
+}
+
+/// Splits the content area into active (left) and companion (right) panes,
+/// separated by [`SPLIT_GAP`].
+fn split_content_rects(content: Rect) -> (Rect, Rect) {
+    let position = content.position.to_logical::<f64>(1.0);
+    let size = content.size.to_logical::<f64>(1.0);
+    let gap = SPLIT_GAP.min(size.width);
+    let left_width = ((size.width - gap) / 2.0).max(0.0);
+    let right_x = position.x + left_width + gap;
+    let right_width = (size.width - left_width - gap).max(0.0);
+    (
+        rect_at(position.x, position.y, left_width, size.height),
+        rect_at(right_x, position.y, right_width, size.height),
+    )
+}
+
+/// Tab indices for `(active, companion)` in split view. The companion is the tab
+/// right after the active one, wrapping to the first tab. `None` when split view
+/// is off or fewer than two tabs exist.
+fn split_pair(ids: &[u64], active: Option<u64>, split_view: bool) -> Option<(usize, usize)> {
+    if !split_view || ids.len() < 2 {
+        return None;
+    }
+    let active_index = active.and_then(|id| ids.iter().position(|&tab| tab == id))?;
+    Some((active_index, (active_index + 1) % ids.len()))
 }
 
 fn build_chrome(
     window: &Window,
     proxy: EventLoopProxy<UserEvent>,
     server: Arc<Mutex<ServeState>>,
+    vertical_tabs: bool,
 ) -> Result<WebView, wry::Error> {
-    let width = window_logical_size(window)
-        .map(|(width, _)| width)
-        .unwrap_or(INITIAL_WIDTH);
+    let (width, height) = window_logical_size(window).unwrap_or((INITIAL_WIDTH, INITIAL_HEIGHT));
     WebViewBuilder::new()
         .with_url(to_wry_url(CHROME_URL))
-        .with_bounds(chrome_rect(width))
+        .with_bounds(layout_rects(width, height, vertical_tabs).0)
         .with_visible(true)
         .with_custom_protocol("fulgens".into(), move |_webview_id, request| {
             serve_request(&server, &request)
@@ -1280,7 +1334,8 @@ impl App {
         strings: Strings,
     ) -> Result<Self, wry::Error> {
         let theme = config.appearance.theme;
-        let chrome = build_chrome(&window, proxy.clone(), Arc::clone(&server))?;
+        let vertical_tabs = config.tabs.vertical_tabs;
+        let chrome = build_chrome(&window, proxy.clone(), Arc::clone(&server), vertical_tabs)?;
         let data_dir = paths::data_dir();
         let session_path = data_dir.join("session.json");
         let library_path = data_dir.join("library.json");
@@ -1381,13 +1436,11 @@ impl App {
         let Some((width, height)) = window_logical_size(&self.window) else {
             return;
         };
+        let (chrome_rect, _) = layout_rects(width, height, self.config.tabs.vertical_tabs);
         let chrome_bounds = if self.panel == Panel::None {
-            chrome_rect(width)
+            chrome_rect
         } else {
-            Rect {
-                position: LogicalPosition::new(0.0, 0.0).into(),
-                size: WryLogicalSize::new(width, height).into(),
-            }
+            rect_at(0.0, 0.0, width, height)
         };
         if let Err(err) = self.chrome.set_bounds(chrome_bounds) {
             eprintln!("fulgens: failed to resize the chrome WebView: {err}");
@@ -1395,23 +1448,36 @@ impl App {
         self.sync_tab_visibility(width, height);
     }
 
-    /// Shows only the active tab, and only while no overlay panel covers it.
+    /// Shows the active tab, plus its companion when split view is on, while no
+    /// overlay panel covers the content. Every other tab is hidden.
     fn sync_tab_visibility(&self, width: f64, height: f64) {
         let Some(active_id) = self.active else {
             return;
         };
-        for tab in &self.tabs {
-            let selected = tab.id == active_id;
-            let visible = selected && self.panel == Panel::None;
+        let (_, content) = layout_rects(width, height, self.config.tabs.vertical_tabs);
+        let ids: Vec<u64> = self.tabs.iter().map(|tab| tab.id).collect();
+        let pair = split_pair(&ids, self.active, self.config.tabs.split_view);
+        let split_rects = pair.map(|_| split_content_rects(content));
+        for (index, tab) in self.tabs.iter().enumerate() {
+            let bounds = match pair {
+                Some((active_index, _)) if index == active_index => {
+                    split_rects.map(|(left, _)| left)
+                }
+                Some((_, companion_index)) if index == companion_index => {
+                    split_rects.map(|(_, right)| right)
+                }
+                _ if tab.id == active_id => Some(content),
+                _ => None,
+            };
+            let visible = bounds.is_some() && self.panel == Panel::None;
             if let Err(err) = tab.webview.set_visible(visible) {
                 eprintln!(
                     "fulgens: failed to toggle visibility of tab {}: {err}",
                     tab.id
                 );
             }
-            if selected
-                && height > CHROME_HEIGHT
-                && let Err(err) = tab.webview.set_bounds(content_rect(width, height))
+            if let Some(bounds) = bounds
+                && let Err(err) = tab.webview.set_bounds(bounds)
             {
                 eprintln!("fulgens: failed to resize tab {}: {err}", tab.id);
             }
@@ -1436,7 +1502,7 @@ impl App {
         let id = self.next_id;
         let url = apply_https_only(url, self.config.privacy.https_only);
         let bounds = window_logical_size(&self.window)
-            .map(|(width, height)| content_rect(width, height))
+            .map(|(width, height)| layout_rects(width, height, self.config.tabs.vertical_tabs).1)
             .unwrap_or_default();
         let webview = build_tab(
             &self.window,
@@ -1521,6 +1587,9 @@ impl App {
                     Err(err) => eprintln!("fulgens: failed to create a replacement tab: {err}"),
                 },
             }
+        } else {
+            // Closing the split-view companion promotes the next tab into its pane.
+            self.relayout();
         }
         self.save_session();
         self.push_snapshot();
@@ -1582,14 +1651,32 @@ impl App {
         }
     }
 
-    fn set_https_only(&mut self, enabled: bool) {
-        self.config.privacy.https_only = enabled;
+    fn save_config(&self) {
         if let Err(err) = self.config.save(&self.config_path) {
             eprintln!(
                 "fulgens: failed to save config to {}: {err}",
                 self.config_path.display()
             );
         }
+    }
+
+    fn set_https_only(&mut self, enabled: bool) {
+        self.config.privacy.https_only = enabled;
+        self.save_config();
+        self.push_snapshot();
+    }
+
+    fn set_vertical_tabs(&mut self, enabled: bool) {
+        self.config.tabs.vertical_tabs = enabled;
+        self.save_config();
+        self.relayout();
+        self.push_snapshot();
+    }
+
+    fn set_split_view(&mut self, enabled: bool) {
+        self.config.tabs.split_view = enabled;
+        self.save_config();
+        self.relayout();
         self.push_snapshot();
     }
 
@@ -1603,12 +1690,7 @@ impl App {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             state.theme = next;
         }
-        if let Err(err) = self.config.save(&self.config_path) {
-            eprintln!(
-                "fulgens: failed to save config to {}: {err}",
-                self.config_path.display()
-            );
-        }
+        self.save_config();
         self.push_snapshot();
     }
 
@@ -1952,6 +2034,8 @@ impl App {
             active_id: self.active,
             theme: self.theme,
             https_only: self.config.privacy.https_only,
+            vertical_tabs: self.config.tabs.vertical_tabs,
+            split_view: self.config.tabs.split_view,
             strings: &self.strings,
             panel: self.panel,
             shields: self.shields_view(),
@@ -2120,6 +2204,8 @@ impl App {
             ChromeCommand::DownloadAction { id, action } => self.download_action(&id, &action),
             ChromeCommand::SetTheme { theme } => self.set_theme(&theme),
             ChromeCommand::SetHttpsOnly { enabled } => self.set_https_only(enabled),
+            ChromeCommand::SetVerticalTabs { enabled } => self.set_vertical_tabs(enabled),
+            ChromeCommand::SetSplitView { enabled } => self.set_split_view(enabled),
             ChromeCommand::ReaderMode => self.toggle_reader_mode(),
             ChromeCommand::Zoom { action } => self.zoom(&action),
             ChromeCommand::Print => self.webview_command("print", WebView::print),
@@ -2834,6 +2920,8 @@ mod tests {
             active_id: None,
             theme: ThemeName::Dark,
             https_only: false,
+            vertical_tabs: false,
+            split_view: false,
             strings: &strings,
             panel: Panel::None,
             shields: ShieldsView {
@@ -2851,6 +2939,119 @@ mod tests {
         };
         let value = serde_json::to_value(&snapshot).expect("serialize snapshot");
         assert_eq!(value["https_only"], serde_json::json!(false));
+        assert_eq!(value["vertical_tabs"], serde_json::json!(false));
+        assert_eq!(value["split_view"], serde_json::json!(false));
+    }
+
+    #[test]
+    fn snapshot_exposes_vertical_tabs_and_split_view_flags() {
+        let strings = Strings::new(Locale::En);
+        let snapshot = Snapshot {
+            tabs: Vec::new(),
+            active_id: None,
+            theme: ThemeName::Dark,
+            https_only: true,
+            vertical_tabs: true,
+            split_view: true,
+            strings: &strings,
+            panel: Panel::None,
+            shields: ShieldsView {
+                host: String::new(),
+                level: ShieldLevel::Standard,
+                blocked: 0,
+                lists: 0,
+                updated: None,
+            },
+            downloads: Vec::new(),
+            bookmarks: &[],
+            history: &[],
+            closed: &[],
+            version: "0.0.0",
+        };
+        let value = serde_json::to_value(&snapshot).expect("serialize snapshot");
+        assert_eq!(value["vertical_tabs"], serde_json::json!(true));
+        assert_eq!(value["split_view"], serde_json::json!(true));
+    }
+
+    #[test]
+    fn chrome_commands_parse_vertical_tabs_and_split_view() {
+        let vertical =
+            serde_json::from_str::<ChromeCommand>(r#"{"cmd":"set_vertical_tabs","enabled":true}"#)
+                .expect("set vertical tabs");
+        assert!(matches!(
+            vertical,
+            ChromeCommand::SetVerticalTabs { enabled: true }
+        ));
+        let split =
+            serde_json::from_str::<ChromeCommand>(r#"{"cmd":"set_split_view","enabled":false}"#)
+                .expect("set split view");
+        assert!(matches!(
+            split,
+            ChromeCommand::SetSplitView { enabled: false }
+        ));
+    }
+
+    #[test]
+    fn layout_rects_switches_between_top_bar_and_left_sidebar() {
+        assert_eq!(
+            layout_rects(1000.0, 700.0, false),
+            (
+                rect_at(0.0, 0.0, 1000.0, CHROME_HEIGHT),
+                rect_at(0.0, CHROME_HEIGHT, 1000.0, 700.0 - CHROME_HEIGHT),
+            )
+        );
+        assert_eq!(
+            layout_rects(1000.0, 700.0, true),
+            (
+                rect_at(0.0, 0.0, VERTICAL_CHROME_WIDTH, 700.0),
+                rect_at(VERTICAL_CHROME_WIDTH, 0.0, 760.0, 700.0),
+            )
+        );
+        // Narrow windows cap the sidebar at half the window width.
+        assert_eq!(
+            layout_rects(400.0, 700.0, true),
+            (
+                rect_at(0.0, 0.0, 200.0, 700.0),
+                rect_at(200.0, 0.0, 200.0, 700.0),
+            )
+        );
+        // Short windows clamp the horizontal content height at zero.
+        assert_eq!(
+            layout_rects(500.0, 50.0, false),
+            (
+                rect_at(0.0, 0.0, 500.0, CHROME_HEIGHT),
+                rect_at(0.0, CHROME_HEIGHT, 500.0, 0.0),
+            )
+        );
+    }
+
+    #[test]
+    fn split_content_rects_divides_content_with_a_one_pixel_gap() {
+        let (left, right) = split_content_rects(rect_at(0.0, 81.0, 1000.0, 619.0));
+        assert_eq!(left, rect_at(0.0, 81.0, 499.5, 619.0));
+        assert_eq!(right, rect_at(500.5, 81.0, 499.5, 619.0));
+
+        let (left, right) = split_content_rects(rect_at(240.0, 0.0, 760.0, 700.0));
+        assert_eq!(left, rect_at(240.0, 0.0, 379.5, 700.0));
+        assert_eq!(right, rect_at(620.5, 0.0, 379.5, 700.0));
+
+        // Degenerate widths never produce negative sizes.
+        let (left, right) = split_content_rects(rect_at(10.0, 20.0, 0.0, 30.0));
+        assert_eq!(left, rect_at(10.0, 20.0, 0.0, 30.0));
+        assert_eq!(right, rect_at(10.0, 20.0, 0.0, 30.0));
+    }
+
+    #[test]
+    fn split_pair_selects_next_tab_and_wraps_around() {
+        let ids = [10, 20, 30];
+        assert_eq!(split_pair(&ids, Some(10), true), Some((0, 1)));
+        assert_eq!(split_pair(&ids, Some(20), true), Some((1, 2)));
+        assert_eq!(split_pair(&ids, Some(30), true), Some((2, 0)));
+        assert_eq!(split_pair(&ids, Some(10), false), None);
+        assert_eq!(split_pair(&[10], Some(10), true), None);
+        assert_eq!(split_pair(&[], None, true), None);
+        assert_eq!(split_pair(&ids, None, true), None);
+        assert_eq!(split_pair(&ids, Some(99), true), None);
     }
 
     #[test]
@@ -2879,7 +3080,7 @@ mod tests {
 
     #[test]
     fn i18n_key_table_lists_every_chrome_string_once() {
-        assert_eq!(I18N_KEYS.len(), 117);
+        assert_eq!(I18N_KEYS.len(), 123);
         let unique: HashSet<&str> = I18N_KEYS.into_iter().collect();
         assert_eq!(unique.len(), I18N_KEYS.len());
     }

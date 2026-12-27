@@ -108,6 +108,8 @@
   var settingsNeedsTab = Array.prototype.slice.call(document.querySelectorAll("#panel-settings [data-needs-tab]"));
   var settingsVersion = byId("settings-version");
   var httpsOnlyToggle = byId("https-only-toggle");
+  var verticalTabsToggle = byId("vertical-tabs-toggle");
+  var splitViewToggle = byId("split-view-toggle");
   var clearDataButton = byId("clear-data");
   var clearConfirmTimer = null;
 
@@ -152,6 +154,8 @@
     focusActiveOnUpdate: false,
     panel: "none",
     httpsOnly: true,
+    verticalTabs: false,
+    splitView: false,
     libraryTab: "bookmarks",
     downloads: [],
     bookmarks: [],
@@ -1227,6 +1231,25 @@
     }
   }
 
+  function applyLayoutClasses() {
+    document.body.classList.toggle("vertical-tabs", state.verticalTabs === true);
+    document.body.classList.toggle("split-view", state.splitView === true);
+  }
+
+  function setVerticalTabs(enabled) {
+    state.verticalTabs = enabled === true;
+    applyLayoutClasses();
+    if (state.panel === "settings") renderSettings();
+    send({ cmd: "set_vertical_tabs", enabled: state.verticalTabs });
+  }
+
+  function setSplitView(enabled) {
+    state.splitView = enabled === true;
+    applyLayoutClasses();
+    if (state.panel === "settings") renderSettings();
+    send({ cmd: "set_split_view", enabled: state.splitView });
+  }
+
   function renderSettings() {
     var hasTab = state.activeId !== null;
     var theme = state.snapshot.theme;
@@ -1239,6 +1262,8 @@
       button.disabled = !hasTab;
     });
     httpsOnlyToggle.checked = state.httpsOnly !== false;
+    verticalTabsToggle.checked = state.verticalTabs === true;
+    splitViewToggle.checked = state.splitView === true;
     var version = state.snapshot.version;
     var text = typeof version === "string" || typeof version === "number" ? String(version).trim() : "";
     settingsVersion.textContent = text;
@@ -1423,6 +1448,14 @@
     send({ cmd: "set_https_only", enabled: enabled });
   });
 
+  verticalTabsToggle.addEventListener("change", function () {
+    setVerticalTabs(verticalTabsToggle.checked === true);
+  });
+
+  splitViewToggle.addEventListener("change", function () {
+    setSplitView(splitViewToggle.checked === true);
+  });
+
   panelSections.settings.addEventListener("click", function (event) {
     var target = event.target instanceof Element ? event.target : null;
     if (!target) return;
@@ -1539,6 +1572,8 @@
       { key: "library", label: t("palette_action_library", "Open Library"), run: function () { send({ cmd: "set_panel", panel: "library" }); } },
       { key: "settings", label: t("palette_action_settings", "Open Settings"), run: function () { send({ cmd: "set_panel", panel: "settings" }); } },
       { key: "theme", label: t("palette_action_theme", "Cycle theme"), run: function () { send({ cmd: "cycle_theme" }); } },
+      { key: "vertical_tabs", label: t("palette_action_vertical_tabs", "Toggle vertical tabs"), run: function () { setVerticalTabs(!state.verticalTabs); } },
+      { key: "split_view", label: t("palette_action_split_view", "Toggle split view"), run: function () { setSplitView(!state.splitView); } },
       { key: "zoom_in", label: t("palette_action_zoom_in", "Zoom in"), run: function () { send({ cmd: "zoom", action: "in" }); } },
       { key: "zoom_out", label: t("palette_action_zoom_out", "Zoom out"), run: function () { send({ cmd: "zoom", action: "out" }); } },
       { key: "zoom_reset", label: t("palette_action_zoom_reset", "Reset zoom"), run: function () { send({ cmd: "zoom", action: "reset" }); } },
@@ -1878,6 +1913,8 @@
     if (!snapshot || typeof snapshot !== "object" || !Array.isArray(snapshot.tabs)) return;
     state.snapshot = snapshot;
     state.httpsOnly = snapshot.https_only !== false;
+    state.verticalTabs = snapshot.vertical_tabs === true;
+    state.splitView = snapshot.split_view === true;
     state.downloads = normalizeDownloads(snapshot.downloads);
     state.bookmarks = normalizeLinks(snapshot.bookmarks);
     state.history = normalizeLinks(snapshot.history);
@@ -1885,6 +1922,7 @@
     mergeStrings(snapshot.strings);
     applyStrings();
     applyTheme(snapshot.theme);
+    applyLayoutClasses();
 
     var tabs = snapshot.tabs.filter(function (tab) {
       return tab && typeof tab === "object" && typeof tab.id === "number" && isFinite(tab.id);

@@ -895,6 +895,14 @@ html[data-theme="amoled"] .theme-icon-amoled {
   cursor: default;
 }
 
+.segmented + .setting-row {
+  margin-top: 12px;
+}
+
+.settings-section > .setting-row:last-child {
+  margin-bottom: 0;
+}
+
 .setting-copy {
   display: flex;
   flex-direction: column;
@@ -1495,6 +1503,249 @@ html[data-theme="amoled"] .theme-icon-amoled {
   .omnibox-icon {
     display: none;
   }
+}
+
+/* Vertical tabs: Rust gives the chrome WebView a full-height left sidebar
+   (~240px wide). These overrides are scoped to body.vertical-tabs so the
+   horizontal top-bar layout is unchanged. */
+
+body.vertical-tabs {
+  background: var(--bg-base);
+}
+
+body.vertical-tabs .chrome {
+  height: 100%;
+  background: var(--bg-base);
+}
+
+body.vertical-tabs .toolbar {
+  position: relative;
+  order: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "nav omnibox"
+    "actions actions";
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: auto;
+  padding: 8px;
+}
+
+body.vertical-tabs .nav-actions {
+  grid-area: nav;
+  gap: 2px;
+}
+
+body.vertical-tabs .nav-actions .icon-button {
+  width: 30px;
+  height: 30px;
+}
+
+body.vertical-tabs .omnibox {
+  grid-area: omnibox;
+  /* Static so the suggestions shelf positions against .toolbar at full width. */
+  position: static;
+  height: 32px;
+  gap: 4px;
+  padding: 0 6px;
+}
+
+body.vertical-tabs .omnibox-icon {
+  width: 15px;
+  height: 15px;
+}
+
+body.vertical-tabs .toolbar-actions {
+  grid-area: actions;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+}
+
+body.vertical-tabs .toolbar-actions .icon-button {
+  width: 100%;
+  height: 32px;
+}
+
+body.vertical-tabs .omnibox-suggestions {
+  top: calc(100% + 4px);
+  right: 8px;
+  bottom: auto;
+  left: 8px;
+  flex-direction: column;
+  gap: 2px;
+  width: auto;
+  height: auto;
+  max-height: min(320px, 60vh);
+  padding: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
+}
+
+body.vertical-tabs .omnibox-suggestion {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 34px;
+  padding: 3px 8px;
+}
+
+body.vertical-tabs .tabstrip {
+  order: 2;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  height: auto;
+  min-height: 0;
+  padding: 4px 6px 6px;
+}
+
+body.vertical-tabs .tab-new {
+  order: -1;
+  align-self: stretch;
+  width: auto;
+  height: 30px;
+  margin: 0;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 8px;
+}
+
+body.vertical-tabs .tabs {
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  height: auto;
+  min-height: 0;
+  padding-top: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
+}
+
+body.vertical-tabs .tabs::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+}
+
+body.vertical-tabs .tabs::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--border-subtle);
+}
+
+body.vertical-tabs .tab {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  border-radius: 8px;
+}
+
+body.vertical-tabs .tab.is-active::after {
+  top: 6px;
+  right: auto;
+  bottom: 6px;
+  left: 0;
+  width: 2px;
+  height: auto;
+  border-radius: 2px;
+}
+
+body.vertical-tabs .tab-main {
+  gap: 6px;
+  padding: 0 4px 0 10px;
+  border-radius: 8px 0 0 8px;
+}
+
+body.vertical-tabs .tab-close {
+  margin: 0 2px 0 0;
+}
+
+body.vertical-tabs .find-bar {
+  top: auto;
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  z-index: 9;
+  width: auto;
+}
+
+/* Keep the last tab rows clear of the overlaid find bar. */
+body.vertical-tabs:has(.find-bar:not([hidden])) .tabstrip {
+  padding-bottom: 44px;
+}
+
+body.vertical-tabs .palette {
+  overflow: hidden;
+}
+
+body.vertical-tabs .palette-panel {
+  max-width: none;
+  padding: 6px;
+}
+
+body.vertical-tabs .panel {
+  top: 0;
+  z-index: 3;
+}
+
+body.vertical-tabs .panel-inner {
+  max-width: none;
+  padding: 12px 10px 24px;
+}
+
+body.vertical-tabs .panel-head {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+body.vertical-tabs .panel-head-actions {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+body.vertical-tabs .card {
+  padding: 12px;
+}
+
+body.vertical-tabs .segmented {
+  max-width: 100%;
+}
+
+body.vertical-tabs .seg-btn {
+  padding: 0 10px;
+}
+
+body.vertical-tabs .setting-row {
+  gap: 10px;
+}
+
+body.vertical-tabs .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+body.vertical-tabs .download-add {
+  flex-wrap: wrap;
+}
+
+body.vertical-tabs .download-add .text-input {
+  flex: 1 1 140px;
+}
+
+body.vertical-tabs .download-add .btn {
+  flex: 1 0 auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

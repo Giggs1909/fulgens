@@ -3,6 +3,64 @@
 Semua perubahan penting Fulgens dicatat di file ini. Format mengikuti
 [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan [Semantic Versioning](https://semver.org/).
 
+## [0.3.0-alpha.5] - 2026-12-27
+
+Vertical tabs dan split view masuk ke shell desktop, plus 2 switch Settings dan 6 key Fluent baru.
+
+### Added
+
+- **Vertical tabs**: setting `tabs.vertical_tabs` (default `false`, `crates/fulgens-core/src/config.rs`; serde
+  default agar `config.json` lama tetap termuat). Saat aktif, chrome WebView menjadi sidebar kiri full-height
+  selebar 240 px (dibatasi 50% lebar window) dan content WebView pindah ke kanannya lewat
+  `fn layout_rects(width, height, vertical_tabs) -> (Rect, Rect)` dan `App::relayout`. Command IPC baru
+  `{ "cmd": "set_vertical_tabs", "enabled": bool }`; snapshot chrome memuat field `vertical_tabs`. Switch
+  `#vertical-tabs-toggle` (`role="switch"`) di panel Settings dan aksi command palette
+  (`palette_action_vertical_tabs`). Layout sidebar ada di `src/chrome/app.css` (`body.vertical-tabs`).
+- **Split view**: setting `tabs.split_view` (default `false`; serde default untuk config lama). Tab aktif tampil
+  di separuh kiri, tab berikutnya dalam urutan (wrap ke tab pertama) di separuh kanan dengan gap 1 px lewat
+  `fn split_content_rects(content: Rect)` dan `fn split_pair(ids, active, split_view)`. Kalau tab kurang dari 2,
+  tampilan kembali satu pane. Command IPC `{ "cmd": "set_split_view", "enabled": bool }`; snapshot chrome
+  memuat field `split_view`. Switch `#split-view-toggle` di Settings dan aksi palette (`palette_action_split_view`).
+  Saat panel overlay terbuka, kedua pane disembunyikan.
+- **UI Settings & palette**: switch vertical tabs dan split view di panel Settings; command palette bertambah
+  2 aksi (toggle vertical tabs, toggle split view).
+- **i18n**: 6 key Fluent baru &mdash; `settings-vertical-tabs`, `settings-vertical-tabs-desc`, `settings-split-view`,
+  `settings-split-view-desc`, `palette-action-vertical-tabs`, `palette-action-split-view` &mdash; di
+  `locales/en/main.txt` dan `locales/id/main.txt`.
+- **Tes baru**: `layout_rects_switches_between_top_bar_and_left_sidebar`,
+  `split_content_rects_divides_content_with_a_one_pixel_gap`, `split_pair_selects_next_tab_and_wraps_around`,
+  `chrome_commands_parse_vertical_tabs_and_split_view`, `snapshot_exposes_vertical_tabs_and_split_view_flags`
+  (root, `fulgens` 33 &rarr; 38), dan `layout_flags_default_off_for_older_configs` (`fulgens-core` 16 &rarr; 17).
+  Total tes workspace: `fulgens` 38, `fulgens-core` 17, `fulgens-download` 32 + 2 doctest, `fulgens-shields`
+  21 + 1 doctest; `fmt`, `clippy -D warnings`, `node --check` bersih.
+
+### Changed
+
+- Versi dinaikkan ke `0.3.0-alpha.5`.
+- Command palette bertambah dari 21 ke 23 aksi; i18n naik dari 117 ke 123 key Fluent di `locales/en/main.txt`
+  dan `locales/id/main.txt` (`I18N_KEYS` panjang 123).
+- Helper `save_config` dipakai ulang untuk menyimpan `set_vertical_tabs` dan `set_split_view`.
+
+### CI & distribusi
+
+- Sejak commit `7ff4743`, release workflow menerbitkan GitHub Release sebagai rilis normal (bukan prerelease)
+  agar tampil di sidebar repo; label alpha/beta tetap di tag dan judul.
+- CI dan release workflow untuk `v0.3.0-alpha.5` belum dijalankan saat entri ini ditulis; belum ada run atau
+  aset rilis alpha.5 yang diklaim di sini.
+
+### Known gaps
+
+- CSS sidebar vertical tabs dan pane split view belum dites visual di WebView sungguhan; unit test baru
+  memverifikasi geometri (`layout_rects`, `split_content_rects`, `split_pair`).
+- Companion split view bersifat posisional: tab berikutnya dalam urutan `App::tabs` (termasuk tab live/sleeping),
+  bukan pilihan per-tab; panel overlay menyembunyikan kedua pane.
+- Masih belum: tab groups/workspaces, screenshot, history SQLite FTS, auto-update bertanda tangan (Ed25519),
+  signing/notarization, aplikasi Android/iOS, rilis winget resmi (manifest masih dipatok ke `v0.3.0-alpha.4`
+  dan belum disubmit ke winget-pkgs); artefak macOS/Linux belum pernah dijalankan langsung di mesinnya.
+- Intersep jaringan masih Windows/WebView2 saja; injeksi cosmetic berjalan setelah load (`PageLoadEvent::Finished`);
+  `$redirect`/`$removeparam` belum diterapkan; `DownloadEngine` belum punya API hapus task.
+- HTTPS-only belum menulis ulang klik link in-page (TabNav).
+
 ## [0.3.0-alpha.4] - 2026-12-27
 
 Mode HTTPS-only dan reader mode tersambung ke shell desktop, plus 4 key Fluent baru.
@@ -206,6 +264,7 @@ Rilis alpha pertama yang bisa dipakai: shell desktop, Shields runtime, TurboDL, 
 - Build Windows memakai toolchain GNU dan butuh `WebView2Loader.dll` di samping `fulgens.exe`.
 - Signing, notarization, auto-update, dan paket Android/iOS belum ada.
 
+[0.3.0-alpha.5]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.5
 [0.3.0-alpha.4]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.4
 [0.3.0-alpha.3]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.3
 [0.3.0-alpha.2]: https://github.com/Giggs1909/fulgens/releases/tag/v0.3.0-alpha.2
