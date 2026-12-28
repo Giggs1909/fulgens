@@ -1,0 +1,25 @@
+[package]
+name = "fulgens_cef"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Fulgens CEF engine spike (not the shipping binary yet)"
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "fulgens_cef"
+path = "src/main.rs"
+
+[features]
+default = ["sandbox"]
+sandbox = ["cef/sandbox"]
+
+[dependencies]
+cef = "=158.1.1"
+
+[build-dependencies]
+winresource = "0.1"

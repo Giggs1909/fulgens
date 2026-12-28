@@ -9,7 +9,7 @@ default-run = "fulgens"
 
 [workspace]
 members = ["crates/fulgens-core", "crates/fulgens-shields", "crates/fulgens-download"]
-exclude = ["vendor/adblock-rust"]
+exclude = ["vendor/adblock-rust", "spike/cef"]
 resolver = "3"
 
 [workspace.package]
